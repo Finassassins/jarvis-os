@@ -45,6 +45,9 @@ ok "log-in screen service" 'systemctl is-active gdm'
 ok "home screen is open" 'pgrep -f jarvis-os/home'
 ok "home screen runs inside its safety box" '! pgrep -af jarvis-os | grep -q -- --no-sandbox'
 ok "Steam" 'command -v steam'
+shell() { runuser -u tester -- env XDG_RUNTIME_DIR=/run/user/$(id -u tester) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u tester)/bus "$@"; }
+ok "home screen helper is on" 'shell gnome-extensions info home@jarvis-os | grep -qiE "state: *(active|enabled)"'
+ok "straight to the home screen, not the overview" 'shell gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive | grep -q false'
 ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzite-portal"'
 ok "firmware updates off" '! systemctl is-active fwupd'
 bad=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' '); say "note services that failed: ${bad:-none}"

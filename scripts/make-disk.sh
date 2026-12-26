@@ -25,11 +25,9 @@ if [ -n "$drive" ]; then
   real=$(about SERIAL); size_now=$(about SIZE)
   [ -n "$serial" ] && [ "$real" = "$serial" ] || stop "the serial number doesn't match (this drive says '$real')"
   [ -n "$bytes" ] && [ "$size_now" = "$bytes" ] || stop "the size doesn't match (this drive has $size_now bytes)"
-  # Only a blank drive, or one formatted the way new ones are sold, is allowed. Anything else might be holding something.
-  while IFS= read -r fs; do case $fs in ''|exfat|vfat) ;; *) stop "$drive already holds a '$fs' section, so it isn't a new drive";; esac; done < <(lsblk -lno FSTYPE "$drive")
-  lsblk -lno LABEL "$drive" | grep -qiE 'AI Drive|Storage|Time Machine|Nomad' && stop "$drive has the name of one of the drives that must never be used"
-  lsblk -lno MOUNTPOINTS "$drive" | grep -q '[^[:space:]]' && stop "$drive is in use"
   python3 -c 'import os,sys; os.close(os.open(sys.argv[1], os.O_RDWR | os.O_EXCL))' "$drive" 2>/dev/null || stop "$drive is in use"
+  python3 "$(dirname "$0")/look-at-drive.py" "$drive" || stop "$drive doesn't look like a new drive"
+  lsblk -lno MOUNTPOINTS "$drive" | grep -q '[^[:space:]]' && stop "$drive is in use"
   before=$(identity)
   lsblk -o NAME,SIZE,MODEL,SERIAL,LABEL "$drive"; echo
   read -rp "EVERYTHING on this drive will be wiped. Type WIPE $real to go ahead: " a; [ "$a" = "WIPE $real" ] || stop "not confirmed, nothing was changed"
