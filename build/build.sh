@@ -54,7 +54,9 @@ say "Firewall: nothing gets in unless we ask for it"
 sed -i 's/^DefaultZone=.*/DefaultZone=jarvis/' /etc/firewalld/firewalld.conf
 
 say "Look and name"
-rm -f /etc/xdg/autostart/bazzite-announcement.desktop
+rm -f /etc/xdg/autostart/bazzite-announcement.desktop /etc/skel/.config/autostart/{bazzite-portal,steam}.desktop
+echo 'LANG=en_GB.UTF-8' > /etc/locale.conf
+ln -sf ../usr/share/zoneinfo/Europe/London /etc/localtime
 dconf update
 printf 'JARVIS_OS_VERSION="%s"\n' "${JARVIS_VERSION}" > /usr/lib/jarvis-os/version
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Jarvis OS (built on Bazzite)"/' /usr/lib/os-release

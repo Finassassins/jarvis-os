@@ -45,6 +45,7 @@ ok "log-in screen service" 'systemctl is-active gdm'
 ok "home screen is open" 'pgrep -f jarvis-os/home'
 ok "home screen runs inside its safety box" '! pgrep -af jarvis-os | grep -q -- --no-sandbox'
 ok "Steam" 'command -v steam'
+ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzite-portal"'
 ok "firmware updates off" '! systemctl is-active fwupd'
 bad=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' '); say "note services that failed: ${bad:-none}"
 say "note start-up time: $(systemd-analyze 2>/dev/null | head -1)"

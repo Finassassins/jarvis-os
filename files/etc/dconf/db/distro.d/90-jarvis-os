@@ -23,7 +23,7 @@ automount=false
 automount-open=false
 
 [org/gnome/shell]
-enabled-extensions=['appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info']
+enabled-extensions=['home@jarvis-os', 'appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info']
 welcome-dialog-last-shown-version='999'
 
 [org/gnome/settings-daemon/plugins/media-keys]

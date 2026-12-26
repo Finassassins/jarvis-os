@@ -1,0 +1,1 @@
+{ "uuid": "home@jarvis-os", "name": "Jarvis OS home", "description": "Goes straight to the home screen at log-in instead of the overview.", "shell-version": ["51"], "url": "" }
