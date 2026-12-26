@@ -16,6 +16,11 @@ win_before = sha(win)
 
 vars0, vars1 = out / 'vars-before.fd', out / 'vars.fd'
 subprocess.run(['virt-fw-vars', '-i', OVMF / 'OVMF_VARS_4M.ms.fd', '-o', vars0, '--add-mok', '5b0c5d1e-1d5a-4a7e-9b57-0a5f7c1f6a01', key, '--secure-boot'], check=True)
+# Start the bare test computer once with no drives at all. Anything its own firmware changes by itself happens now, so that
+# whatever differs later can only have come from Jarvis OS.
+bare = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=kvm:tcg', '-m', '2048', '-display', 'none', '-nic', 'none', '-global', 'driver=cfi.pflash01,property=secure,value=on',
+    '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.secboot.fd', '-drive', f'if=pflash,format=raw,unit=1,file={vars0}'])
+time.sleep(40); bare.kill(); bare.wait()
 vars1.write_bytes(vars0.read_bytes())
 
 CHECK = r'''
@@ -46,6 +51,7 @@ say "note start-up time: $(systemd-analyze 2>/dev/null | head -1)"
 say finished; sleep 5; systemctl poweroff
 '''
 USER = r'''
+echo 'JARVIS-CHECK note the drive was unlocked with the keyboard' > /dev/ttyS0
 useradd -m -c "Test Person" tester; passwd -d tester; mkdir -p /etc/gdm
 printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=tester\nInitialSetupEnable=False\n' > /etc/gdm/custom.conf
 install -d -o tester -g tester /home/tester/.config; touch /home/tester/.config/gnome-initial-setup-done; chown tester:tester /home/tester/.config/*
@@ -86,11 +92,12 @@ def type_it(s):
         k = 'ret' if c == '\n' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
         ask('send-key', keys=ks); time.sleep(.15)
 
-log, unlocked, shot, start, limit = '', False, 0, time.time(), 1200
+log, tries, typed, shot, start, limit = '', 0, 0, 0, time.time(), 900
 while q.poll() is None and time.time() - start < limit:
     try: log += ser.recv(65536).decode('utf8', 'replace')
     except BlockingIOError: time.sleep(.5)
-    if not unlocked and re.search(r'passphrase|password for', log, re.I): time.sleep(4); picture('1-password'); type_it(password); unlocked = True; print('password typed', flush=True)
+    # Typed on the ordinary keyboard, at the ordinary password screen, until the drive opens (at most six goes).
+    if 'JARVIS-CHECK' not in log and tries < 6 and time.time() - max(start + 5, typed) > 40: tries += 1; picture(f'1-password-{tries}'); type_it(password); typed = time.time(); print('password typed', flush=True)
     if time.time() - shot > 30: shot = time.time(); picture('latest')
     if 'JARVIS-CHECK finished' in log and not (out / '2-home.png').exists(): picture('2-home')
 if q.poll() is None: picture('stuck'); q.kill()
@@ -113,4 +120,5 @@ a, b = firmware(vars0), firmware(vars1)
 named = [n for n in b if re.fullmatch(r'Boot[0-9A-F]{4}', n) and 'fedora' in bytes.fromhex(b[n]).decode('utf-16-le', 'ignore').lower()]
 result(not named, "nothing was added to the firmware's start-up list")
 result(all(a.get(n) == b.get(n) for n in ('PK', 'KEK', 'db', 'dbx')), 'the Secure Boot lists BitLocker watches did not change')
+print('  note firmware notes that are new or different: ' + (', '.join(sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))) or 'none'))
 sys.exit(1 if bad else 0)
