@@ -11,7 +11,7 @@ S
 printf '#!/bin/sh\necho WIPED >> "$DIR/wiped"; exit 9\n' > "$t/sfdisk"; printf '#!/bin/sh\nexit ${VM-1}\n' > "$t/systemd-detect-virt"; chmod +x "$t"/{lsblk,sfdisk,systemd-detect-virt}; export DIR=$t
 drive() {   # a fresh drive: drive SIZE [sections as sfdisk lines]
   [ -n "$L" ] && losetup -d "$L"; rm -f "$t/d"; truncate -s "$1" "$t/d"; shift; [ $# -gt 0 ] && printf '%s\n' 'label: gpt' "$@" | "$realsf" -q "$t/d"; L=$(losetup -fP --show "$t/d"); [ $# -gt 0 ] && partx -u "$L" 2>/dev/null; sleep .3; go=(bash "$here/scripts/make-disk.sh" --drive "$L" --serial ABC123 --bytes 1000); }
-try() { local want=$1 what=$2 ans=$3 got=refused why; shift 3; rm -f "$t/wiped" "$t/asked"; ({ sleep 1.2; touch "$t/asked"; echo "$ans"; } | env PATH="$t:$PATH" "$@" >"$t/out" 2>&1); n=$((n+1)); [ -e "$t/wiped" ] && got=wiped; why=$(grep -hE '^(NOT NEW|STOPPED:)' "$t/out" | head -1); if [ "$got" = "$want" ]; then echo "  ok   $what${why:+ -> $why}"; else echo "  WRONG $what ($got)"; cat "$t/out"; fail=1; fi; }
+try() { local must_say=${SAY-} want=$1 what=$2 ans=$3 got=refused why; shift 3; rm -f "$t/wiped" "$t/asked"; ({ sleep 1.2; touch "$t/asked"; echo "$ans"; } | env PATH="$t:$PATH" "$@" >"$t/out" 2>&1); n=$((n+1)); [ -e "$t/wiped" ] && got=wiped; why=$(grep -hE '^(NOT NEW|STOPPED:)' "$t/out" | head -1); if [ "$got" = "$want" ] && [[ "$why" == *"$must_say"* ]]; then echo "  ok   $what${why:+ -> $why}"; else echo "  WRONG $what ($got)"; cat "$t/out"; fail=1; fi; }
 y='WIPE ABC123'
 drive 64M;                     try wiped   "a completely blank new USB drive goes ahead" "$y" "${go[@]}"
 try refused "answering anything but WIPE and the serial" yes "${go[@]}"
@@ -20,24 +20,24 @@ try refused "wrong serial number" "$y" S=ZZZ "${go[@]}"; try refused "wrong size
 try refused "one section of a drive" "$y" Y=part "${go[@]}"; try refused "swapped while the question is on screen" "$y" SWAP=1 "${go[@]}"
 try refused "the emulator option on a real computer" "$y" T= "${go[@]}" --emulator-drive; try wiped "the emulator option inside an emulator" "$y" VM=0 T= "${go[@]}" --emulator-drive
 try refused "turning encryption off on a real drive" "$y" "${go[@]}" --no-encryption
-drive 64M; mkfs.ext4 -qF -L "AI Drive" "$L"; try refused "ext4 named AI Drive, no sections" "$y" "${go[@]}"
-mkdir "$t/m"; mount "$L" "$t/m" && { try refused "a drive in use" "$y" "${go[@]}"; umount "$t/m"; }
-drive 64M; dd if=/dev/urandom of="$L" bs=1M status=none 2>/dev/null; try refused "unrecognisable data (could be encrypted)" "$y" "${go[@]}"
-drive 64M; printf x | dd of="$L" bs=1 seek=$((32<<20)) conv=notrunc status=none; dd if=/dev/urandom of="$L" bs=1M seek=20 count=20 conv=notrunc status=none; try refused "blank at the start, data in the middle" "$y" "${go[@]}"
+drive 64M; mkfs.ext4 -qF -L "AI Drive" "$L"; SAY='holds ext4' try refused "ext4 named AI Drive, no sections" "$y" "${go[@]}"
+mkdir "$t/m"; mount "$L" "$t/m" && { SAY='is in use' try refused "a drive in use" "$y" "${go[@]}"; umount "$t/m"; }
+drive 64M; dd if=/dev/urandom of="$L" bs=1M status=none 2>/dev/null; SAY='not recognised' try refused "unrecognisable data (could be encrypted)" "$y" "${go[@]}"
+drive 64M; printf x | dd of="$L" bs=1 seek=$((32<<20)) conv=notrunc status=none; dd if=/dev/urandom of="$L" bs=1M seek=20 count=20 conv=notrunc status=none; SAY='not recognised' try refused "blank at the start, data in the middle" "$y" "${go[@]}"
 one='type=linux'
-drive 400M "$one"; mkfs.ext4 -qF "${L}p1"; try refused "an ext4 section" "$y" "${go[@]}"
-drive 400M "$one"; mkfs.btrfs -qf "${L}p1"; try refused "a btrfs section" "$y" "${go[@]}"
-drive 400M "$one"; printf p | cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "${L}p1" -; try refused "a Linux-encrypted section" "$y" "${go[@]}"
-drive 400M "$one"; dd if=/dev/urandom of="${L}p1" bs=1M count=50 status=none; try refused "a section nothing recognises" "$y" "${go[@]}"
-drive 400M 'size=100MiB, type=linux' "$one"; mkfs.ext4 -qF "${L}p2"; try refused "first section empty, second one full" "$y" "${go[@]}"
-drive 400M "$one, name=\"Time Machine\""; try refused "an empty section named Time Machine" "$y" "${go[@]}"
-if command -v mkfs.ntfs >/dev/null; then drive 400M "$one"; mkfs.ntfs -qQF "${L}p1" >/dev/null; try refused "a Windows (NTFS) section" "$y" "${go[@]}"; else echo "  skip NTFS (no tool to make one)"; [ -z "$must" ] || fail=1; fi
-drive 400M "$one"; printf '\353\130\220-FVE-FS-' | dd of="${L}p1" conv=notrunc status=none; try refused "a BitLocker section" "$y" "${go[@]}"
+drive 400M "$one"; mkfs.ext4 -qF "${L}p1"; SAY='ext4 section' try refused "an ext4 section" "$y" "${go[@]}"
+drive 400M "$one"; mkfs.btrfs -qf "${L}p1"; SAY='btrfs section' try refused "a btrfs section" "$y" "${go[@]}"
+drive 400M "$one"; printf p | cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "${L}p1" -; SAY='crypto_LUKS section' try refused "a Linux-encrypted section" "$y" "${go[@]}"
+drive 400M "$one"; dd if=/dev/urandom of="${L}p1" bs=1M count=50 status=none; SAY='not recognised' try refused "a section nothing recognises" "$y" "${go[@]}"
+drive 400M 'size=100MiB, type=linux' "$one"; mkfs.ext4 -qF "${L}p2"; SAY='ext4 section' try refused "first section empty, second one full" "$y" "${go[@]}"
+drive 400M "$one, name=\"Time Machine\""; SAY='named "Time Machine"' try refused "an empty section named Time Machine" "$y" "${go[@]}"
+if command -v mkfs.ntfs >/dev/null; then drive 400M "$one"; mkfs.ntfs -qQF "${L}p1" >/dev/null; SAY='ntfs section' try refused "a Windows (NTFS) section" "$y" "${go[@]}"; else echo "  skip NTFS (no tool to make one)"; [ -z "$must" ] || fail=1; fi
+drive 400M "$one"; printf '\353\130\220-FVE-FS-' | dd of="${L}p1" conv=notrunc status=none; SAY='not recognised' try refused "a BitLocker section" "$y" "${go[@]}"
 drive 400M "$one"; mkfs.vfat -F32 -n NEW "${L}p1" >/dev/null
 if mount -t vfat "${L}p1" "$t/m" 2>/dev/null; then
   mkdir "$t/m/Maker"; echo hi > "$t/m/Maker/guide.pdf"; umount "$t/m"; try wiped "a new FAT drive with the maker's files goes ahead" "$y" "${go[@]}"
-  mount -t vfat "${L}p1" "$t/m"; for i in $(seq 300); do echo x > "$t/m/photo$i.jpg"; done; umount "$t/m"; try refused "a FAT drive with 300 photos" "$y" "${go[@]}"
-  drive 400M "$one"; mkfs.exfat -L Storage "${L}p1" >/dev/null 2>&1; try refused "an exFAT drive named Storage" "$y" "${go[@]}"
+  mount -t vfat "${L}p1" "$t/m"; for i in $(seq 300); do echo x > "$t/m/photo$i.jpg"; done; umount "$t/m"; SAY='has 301 files' try refused "a FAT drive with 300 photos" "$y" "${go[@]}"
+  drive 400M "$one"; mkfs.exfat -L Storage "${L}p1" >/dev/null 2>&1; SAY='named "Storage"' try refused "an exFAT drive named Storage" "$y" "${go[@]}"
   drive 400M "$one"; mkfs.exfat -L Samsung "${L}p1" >/dev/null 2>&1; try wiped "a new empty exFAT drive goes ahead" "$y" "${go[@]}"
 else try refused "a FAT drive that can't be opened to check" "$y" "${go[@]}"; echo "  skip the FAT and exFAT file checks (this computer can't open them)"; [ -z "$must" ] || fail=1; fi
 [ $fail = 0 ] && echo "All $n drive checks behave."; exit $fail

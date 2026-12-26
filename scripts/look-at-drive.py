@@ -42,9 +42,9 @@ try:
     kind = whole.get('TYPE', '')
     if whole.get('PTTYPE') and not kind:
         if not parts: no('it has a table of sections, but the sections cannot be seen')
-        table = subprocess.run(['partx', '--show', '-g', '-r', '-o', 'NAME', dev], capture_output=True, text=True)   # names straight from the drive's own table
+        table = subprocess.run(['partx', '-g', '-o', 'NAME', dev], capture_output=True, text=True)   # names straight from the drive's own table
         if table.returncode: no('its table of sections could not be read')
-        for name in table.stdout.replace('\\x20', ' ').splitlines():
+        for name in table.stdout.splitlines():
             if NEVER.search(name): no(f'it holds a section named "{name}"')
         for p in parts:
             path = f'/dev/{p}'; i = probe(path); t = i.get('TYPE', '')
