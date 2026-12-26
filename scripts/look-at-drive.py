@@ -42,10 +42,13 @@ try:
     kind = whole.get('TYPE', '')
     if whole.get('PTTYPE') and not kind:
         if not parts: no('it has a table of sections, but the sections cannot be seen')
+        table = subprocess.run(['partx', '--show', '-g', '-r', '-o', 'NAME', dev], capture_output=True, text=True)   # names straight from the drive's own table
+        if table.returncode: no('its table of sections could not be read')
+        for name in table.stdout.replace('\\x20', ' ').splitlines():
+            if NEVER.search(name): no(f'it holds a section named "{name}"')
         for p in parts:
             path = f'/dev/{p}'; i = probe(path); t = i.get('TYPE', '')
-            own = re.search(r'^PARTNAME=(.*)$', open(f'/sys/class/block/{p}/uevent').read(), re.M)   # the section's own name, even if it's empty
-            for name in (i.get('LABEL', ''), i.get('PART_ENTRY_NAME', ''), own[1] if own else ''):
+            for name in (i.get('LABEL', ''), i.get('PART_ENTRY_NAME', '')):
                 if NEVER.search(name): no(f'it holds a section named "{name}"')
             if t in ('exfat', 'vfat'): inside(path, t)
             elif t: no(f'it already holds a {t} section')
