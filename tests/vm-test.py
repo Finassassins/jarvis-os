@@ -92,13 +92,16 @@ def type_it(s):
         k = 'ret' if c == '\n' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
         ask('send-key', keys=ks); time.sleep(.15)
 
-log, tries, typed, shot, start, limit = '', 0, 0, 0, time.time(), 900
+log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 900
 while q.poll() is None and time.time() - start < limit:
     try: log += ser.recv(65536).decode('utf8', 'replace')
     except BlockingIOError: time.sleep(.5)
     # Typed on the ordinary keyboard, at the ordinary password screen, until the drive opens (at most six goes).
-    if 'JARVIS-CHECK' not in log and tries < 6 and time.time() - max(start + 5, typed) > 40: tries += 1; picture(f'1-password-{tries}'); type_it(password); typed = time.time(); print('password typed', flush=True)
-    if time.time() - shot > 30: shot = time.time(); picture('latest')
+    # Bazzite restarts itself once after the very first start, so each start gets its own password.
+    starts, opened = log.count('GRUB version'), log.count('unlocked with the keyboard')
+    if starts > seen: seen, typed = starts, time.time()
+    if starts > opened and tries < 8 and time.time() - typed > 35: tries += 1; picture(f'1-password-{tries}'); type_it(password); typed = time.time(); print('password typed', flush=True)
+    if time.time() - shot > 30: shot = time.time(); n = int((shot - start) // 30); picture(f'at-{n * 30:04d}s')
     if 'JARVIS-CHECK finished' in log and not (out / '2-home.png').exists(): picture('2-home')
 if q.poll() is None: picture('stuck'); q.kill()
 q.wait(); (out / 'serial.log').write_text(log)
