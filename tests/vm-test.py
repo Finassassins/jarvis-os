@@ -28,6 +28,9 @@ ok "the trust key is known, so the Nvidia driver will load" 'keyctl list %:.mach
 ok "Windows drive is there" '[ -b /dev/nvme0n1p2 ]'
 ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p1)$(blockdev --getro /dev/nvme0n1p2)" = 111 ]'
 ok "writing to the Windows drive is refused" '! dd if=/dev/zero of=/dev/nvme0n1p2 bs=4k count=1 oflag=direct'
+udevadm trigger --action=change /dev/nvme0n1 /dev/nvme0n1p1 /dev/nvme0n1p2; echo 1 > /sys/class/nvme/nvme0/rescan_controller; udevadm settle; sleep 2
+ok "still read-only after the drive is looked for again" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p1)$(blockdev --getro /dev/nvme0n1p2)" = 111 ]'
+ok "writing to the whole Windows drive is refused too" '! dd if=/dev/zero of=/dev/nvme0n1 bs=4k count=1 oflag=direct'
 ok "Windows drive is not mounted" '! lsblk -no MOUNTPOINTS /dev/nvme0n1 | grep -q "[^[:space:]]"'
 ok "Windows drive is hidden from the desktop" 'udevadm info /dev/nvme0n1p2 | grep -q UDISKS_IGNORE=1'
 ok "the drive Jarvis OS runs from is still writable" 'touch /var/.t && rm /var/.t'
