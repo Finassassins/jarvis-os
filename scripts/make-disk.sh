@@ -40,11 +40,11 @@ else
   truncate -s "$size" "$image"; disk=$(losetup -fP --show "$image"); loops=("$disk")
 fi
 printf '%s\n' 'label: gpt' 'size=600MiB, type=uefi, name=JARVIS-EFI' 'size=2GiB, type=linux, name=JARVIS-BOOT' 'type=linux, name=JARVIS' | sfdisk --quiet --wipe always --wipe-partitions always "$disk"
-part() { udevadm settle 2>/dev/null || true; lsblk -lnpo NAME,PARTN "$disk" | awk -v n="$1" '$2==n{print $1}'; }
+part() { local f; udevadm settle 2>/dev/null || true; for f in "/sys/block/${disk##*/}"/*/partition; do if [ "$(cat "$f" 2>/dev/null)" = "$1" ]; then f=${f%/partition}; echo "/dev/${f##*/}"; fi; done; }
 efi=$(part 1); boot=$(part 2); root=$(part 3)
 for x in "$efi" "$boot" "$root"; do
   [ -b "$x" ] || stop "the new sections didn't appear on the drive"
-  [ "$(lsblk -dno PKNAME "$x")" = "${disk##*/}" ] || stop "$x is not part of $disk"
+  [ -d "/sys/block/${disk##*/}/${x##*/}" ] || stop "$x is not part of $disk"
 done
 
 kargs=(--karg vconsole.keymap=gb)
