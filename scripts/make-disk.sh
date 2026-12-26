@@ -3,6 +3,7 @@
 #   make-disk.sh --image /out/disk.img --size 24G [--no-encryption]     a practice disk (password read from standard input)
 #   make-disk.sh --drive /dev/sdX --serial SERIAL --bytes SIZE          a real USB drive: asks, and the user types the password
 #        --emulator-drive   the same, for a USB drive that an emulator is showing as a virtual one (only works inside an emulator)
+# The container needs --privileged --pid=host --ipc=host and the host's /dev and /run/udev, or opening the encrypted drive waits forever.
 # The encryption key is made fresh on the drive itself every time. It is never copied from anywhere.
 set -euo pipefail
 image='' drive='' size=24G serial='' bytes='' virtual=0 encrypt=1 src=${JARVIS_SOURCE:-}
@@ -56,10 +57,12 @@ if [ $encrypt = 1 ]; then
   else IFS= read -r pass || [ -n "$pass" ]; printf %s "$pass" | cryptsetup luksFormat --type luks2 --batch-mode "$root" -; printf %s "$pass" | cryptsetup open "$root" jarvis-new -; fi
   kargs+=(--karg "rd.luks.name=$(cryptsetup luksUUID "$root")=jarvis" --karg rd.luks.options=discard); top=/dev/mapper/jarvis-new
 else top=$root; fi
+echo '--- drive opened, formatting'
 mkfs.vfat -F32 -n JARVIS-EFI "$efi" >/dev/null; mkfs.ext4 -qF -L jarvis-boot "$boot"; mkfs.btrfs -qf -L jarvis "$top"
 mkdir -p /target; mount -o compress=zstd:1 "$top" /target; mkdir /target/boot; mount "$boot" /target/boot; mkdir /target/boot/efi; mount "$efi" /target/boot/efi
 u() { blkid -s UUID -o value "$1"; }
 for k in ${JARVIS_TEST_KARGS:-}; do kargs+=(--karg "$k"); done
+echo '--- copying Jarvis OS'
 BOOTC_SKIP_SELINUX_HOST_CHECK=1 bootc install to-filesystem --generic-image --skip-fetch-check ${src:+--source-imgref "$src"} ${JARVIS_UPDATES_FROM:+--target-imgref "$JARVIS_UPDATES_FROM"} \
   --root-mount-spec "UUID=$(u "$top")" --boot-mount-spec "UUID=$(u "$boot")" --karg rw --karg rootflags=compress=zstd:1 "${kargs[@]}" /target
 # The trust key goes on the start-up section, so it can be added from the laptop's blue key screen with Secure Boot left on.
