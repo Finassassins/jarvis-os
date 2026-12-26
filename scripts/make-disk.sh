@@ -37,20 +37,16 @@ if [ -n "$drive" ]; then
   disk=$drive
 else
   [ -n "$image" ] || stop "say --image or --drive"; [ ! -e "$image" ] || stop "$image already exists"
-  truncate -s "$size" "$image"; disk=$image
+  truncate -s "$size" "$image"; disk=$(losetup -fP --show "$image"); loops=("$disk")
 fi
 printf '%s\n' 'label: gpt' 'size=600MiB, type=uefi, name=JARVIS-EFI' 'size=2GiB, type=linux, name=JARVIS-BOOT' 'type=linux, name=JARVIS' | sfdisk --quiet --wipe always --wipe-partitions always "$disk"
-part() {   # a real drive has its own sections; a disk image gets a loop device for each
-  if [ -n "$drive" ]; then udevadm settle 2>/dev/null || true; lsblk -lnpo NAME,PARTN "$disk" | awk -v n="$1" '$2==n{print $1}'
-  else local s n; read -r s n < <(sfdisk -J "$disk" | python3 -c "import json,sys; p=json.load(sys.stdin)['partitiontable']['partitions'][$1-1]; print(p['start'],p['size'])"); losetup -f --show -o $((s * 512)) --sizelimit $((n * 512)) "$disk"; fi
-}
-if [ -n "$drive" ]; then partx -u "$disk" 2>/dev/null || true; sleep 2; fi
+part() { udevadm settle 2>/dev/null || true; lsblk -lnpo NAME,PARTN "$disk" | awk -v n="$1" '$2==n{print $1}'; }
 efi=$(part 1); boot=$(part 2); root=$(part 3)
 for x in "$efi" "$boot" "$root"; do
   [ -b "$x" ] || stop "the new sections didn't appear on the drive"
-  [ -z "$drive" ] || [ "$(lsblk -dno PKNAME "$x")" = "$short" ] || stop "$x is not part of $drive"
+  [ "$(lsblk -dno PKNAME "$x")" = "${disk##*/}" ] || stop "$x is not part of $disk"
 done
-[ -n "$image" ] && loops=("$efi" "$boot" "$root")
+
 kargs=(--karg vconsole.keymap=gb)
 if [ $encrypt = 1 ]; then
   if [ -n "$drive" ]; then echo "Choose your encryption password. If it is ever forgotten there is no way back in."; cryptsetup luksFormat --type luks2 --verify-passphrase --batch-mode "$root"; cryptsetup open "$root" jarvis-new
