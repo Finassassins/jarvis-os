@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="DROP">
+  <short>Jarvis OS</short>
+  <description>Nothing can connect to this laptop. Replies to things it asked for still come back, and it can find the Mac by name.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+</zone>

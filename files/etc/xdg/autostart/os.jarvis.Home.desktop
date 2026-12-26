@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis
+Comment=The Jarvis OS home screen
+Exec=/usr/libexec/jarvis-os/home
+Icon=user-home
+Categories=System;
+StartupWMClass=jarvis-home

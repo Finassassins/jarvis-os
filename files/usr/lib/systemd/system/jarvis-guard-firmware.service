@@ -1,0 +1,12 @@
+[Unit]
+Description=Jarvis OS: make the laptop's firmware settings read-only
+ConditionPathIsMountPoint=/sys/firmware/efi/efivars
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/mount -o remount,ro /sys/firmware/efi/efivars
+[Install]
+WantedBy=sysinit.target

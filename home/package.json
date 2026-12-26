@@ -1,0 +1,1 @@
+{ "name": "jarvis-home", "productName": "jarvis-home", "version": "0.1.0", "description": "The Jarvis OS home screen", "main": "main.js", "license": "MIT", "private": true, "scripts": { "test": "node --test \"test/*.test.js\"" } }

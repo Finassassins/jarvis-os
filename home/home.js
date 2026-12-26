@@ -1,0 +1,37 @@
+(async () => {
+  const $ = (i) => document.getElementById(i), os = window.os, team = await os.assistants(); let needSign = false, st = null, now = team[0], busy = false, reply = null; const chats = {};
+  const mk = (c, t) => { const d = document.createElement('div'); d.className = c; d.textContent = t; return d; };
+  // ---- the time and the greeting
+  const clock = () => { const d = new Date(), h = d.getHours(); $('clock').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + '   ' + d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ' ' + a.toLowerCase() + 'm'); $('hello').textContent = (h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (st ? ', ' + st.name : '') + '.'; };
+  // ---- the laptop's state
+  const chip = (id, text, kind) => { const c = $(id); c.hidden = !text; c.className = 'chip ' + (kind || ''); c.lastElementChild.textContent = text; };
+  function draw() {
+    if (!st) return; clock();
+    chip('c-net', { wifi: 'Wi-Fi on', cable: 'Online by cable', off: 'No internet', unknown: 'Internet unknown' }[st.net], st.net === 'off' ? 'bad' : '');
+    chip('c-kbd', st.keyboard === null ? '' : 'Keyboard light: ' + (st.keyboard ? 'on' : 'off')); const b = st.battery; chip('c-bat', b ? `Battery ${b.percent}%` + (b.limit < 100 ? ` (limit ${b.limit}%)` : '') : '', b && b.percent < 20 && b.status !== 'Charging' ? 'bad' : 'good');
+    $('sub').textContent = !st.hasClaude ? 'Jarvis needs signing in before he can talk.' : st.mac ? 'The Mac is connected.' : st.macLinked ? "I can't reach the Mac just now." : 'The Mac has not been linked yet.';
+    for (const t of document.querySelectorAll('.tile')) { const n = t.dataset.need, away = !!n && !st.mac; t.classList.toggle('away', away); t.querySelector('.need').textContent = n ? (away ? 'Mac not connected' : n === 'mac5' ? 'Needs the 5TB drive' : '') : ''; }
+    who();
+  }
+  const look = async () => { st = await os.status() || st; draw(); };
+  // ---- the six
+  const why = (a) => (a.where === 'claude' ? (!st || st.hasClaude ? (st && st.net === 'off' ? 'Needs the internet.' : '') : 'Not signed in yet.') : a.where === 'mac' ? (st && st.mac ? 'Opens in the Mac link.' : 'Needs the Mac.') : 'Not set up yet. Coming in a later build.');
+  function who() { document.documentElement.style.setProperty('--accent', now.color); $('who').textContent = $('chatwho').textContent = now.name; $('tier').textContent = now.tier; $('ready').textContent = busy ? 'Thinking…' : why(now) || 'Ready.'; $('box').placeholder = `Ask ${now.name} anything`; $('corebox').classList.toggle('busy', busy); $('signin').hidden = !(now.where === 'claude' && ((st && !st.hasClaude) || needSign)); for (const p of $('team').children) { const a = team.find((x) => x.id === p.dataset.id), on = a === now; p.style.background = on ? a.color : 'none'; p.style.borderColor = a.color + (on ? '' : '80'); p.style.color = on ? '#090D12' : a.color; p.setAttribute('aria-pressed', on); } }
+  for (const a of team) { const p = document.createElement('button'); p.className = 'pill'; p.dataset.id = a.id; p.textContent = a.name; p.onclick = () => { if (busy) return; now = a; who(); lines(); $('box').focus(); }; $('team').append(p); }
+  // ---- chat
+  const lines = () => { $('lines').replaceChildren(...(chats[now.id] = chats[now.id] || [])); $('lines').scrollTop = 1e9; }, add = (c, t) => { const l = mk('line ' + c, t); (chats[now.id] = chats[now.id] || []).push(l); $('lines').append(l); $('lines').scrollTop = 1e9; return l; };
+  const chat = (on) => { $('chat').hidden = !on; $('tiles').hidden = on; if (on) lines(); };
+  $('ask').onsubmit = async (e) => { e.preventDefault(); if (busy) return os.stop(); const t = $('box').value.trim(); if (!t) return; chat(true); add('me', t); $('box').value = ''; const no = why(now); if (now.where !== 'claude') return void add('oops', `${now.name}: ${no}`); busy = true; reply = null; who(); if (!await os.say(now.id, t)) { busy = false; who(); if (!$('lines').lastElementChild.classList.contains('oops')) add('oops', "That didn't go through."); } };
+  os.onChat((m) => { if (m.t === 'words') { if (!reply) reply = add('', ''); reply.textContent += m.text; $('lines').scrollTop = 1e9; } else { if (m.t === 'error') { add('oops', m.text); needSign = !!m.sign; } else needSign = false; busy = false; reply = null; who(); } });
+  $('close').onclick = () => chat(false); $('new').onclick = () => { if (busy) return; os.fresh(now.id); chats[now.id] = []; lines(); $('box').focus(); };
+  // ---- tiles
+  const note = (t) => { $('sub').textContent = t; clearTimeout(note.t); note.t = setTimeout(draw, 6000); };
+  $('tiles').onclick = async (e) => { const t = e.target.closest('.tile'); if (!t) return; const id = t.dataset.t; if (id === 'chats') return chat(true); if (t.dataset.need && !(st && st.mac)) return note(st && st.macLinked ? 'That needs the Mac, and I can’t reach it just now.' : 'That needs the Mac, and it has not been linked yet.'); if (id === 'sweep' && !(st && st.hasSweep)) return note('The Sweep Book link has not been added on this laptop yet.'); if (!await os.act(t.dataset.need ? 'mac' : id)) note("That didn't open."); };
+  // ---- power, always asked first
+  const sure = (t, p, yes, what) => { $('sure-t').textContent = t; $('sure-p').textContent = p; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { $('sure').close(); os.act(what); }; $('sure').showModal(); };
+  $('signin').onclick = () => { needSign = false; who(); os.act('signin'); };
+  $('sure-no').onclick = () => $('sure').close(); $('lock').onclick = () => os.act('lock');
+  $('off').onclick = () => sure('Turn the laptop off?', 'Save anything you have open first.', 'Turn off', 'off'); $('windows').onclick = () => sure('Restart into Windows?', 'Save anything open first. When the laptop’s own logo appears, unplug the USB drive. Windows then starts as normal.', 'Restart', 'restart');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('chat').hidden && !$('sure').open) chat(false); });
+  who(); clock(); setInterval(clock, 5000); await look(); setInterval(look, 15000); $('box').focus();
+})();

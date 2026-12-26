@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Everything that turns Bazzite into Jarvis OS. Stops at the first thing that goes wrong.
+set -euo pipefail
+say() { printf '\n== %s\n' "$*"; }
+
+say "ASUS tools, and the first-start screen where the user makes their own log-in"
+. /usr/lib/os-release
+curl -fsSL "https://copr.fedorainfracloud.org/coprs/lukenukem/asus-linux/repo/fedora-${VERSION_ID}/lukenukem-asus-linux-fedora-${VERSION_ID}.repo" -o /etc/yum.repos.d/asus-linux.repo
+grep -q '^gpgcheck=1' /etc/yum.repos.d/asus-linux.repo
+dnf5 -y install --setopt=install_weak_deps=False asusctl gnome-initial-setup
+rm -f /etc/yum.repos.d/asus-linux.repo
+
+say "Our own files"
+cp -a /ctx/files/. /
+chmod 0755 /usr/libexec/jarvis-os/*
+
+say "Electron, which draws the home screen (checked against its known fingerprint)"
+ELECTRON=45.8.2
+curl -fsSL "https://github.com/electron/electron/releases/download/v${ELECTRON}/electron-v${ELECTRON}-linux-x64.zip" -o /tmp/electron.zip
+echo "$(cat /ctx/build/electron.sha256)  /tmp/electron.zip" | sha256sum -c -
+mkdir -p /usr/lib/jarvis-os/electron /usr/lib/jarvis-os/home
+python3 -c 'import zipfile,sys; zipfile.ZipFile("/tmp/electron.zip").extractall("/usr/lib/jarvis-os/electron")'
+chmod 0755 /usr/lib/jarvis-os/electron/{electron,chrome_crashpad_handler}
+rm -f /usr/lib/jarvis-os/electron/chrome-sandbox   # the kernel's own sandbox is used instead, so nothing needs root
+cp -a /ctx/home-app/. /usr/lib/jarvis-os/home/
+rm -rf /usr/lib/jarvis-os/home/test
+find /usr/lib/jarvis-os -type d -exec chmod 0755 {} +
+find /usr/lib/jarvis-os/home -type f -exec chmod 0644 {} +
+
+say "Guard: never mount or write to the laptop's own drive"
+systemctl disable ublue-os-media-automount.service
+systemctl mask ublue-os-media-automount.service
+rm -f /usr/share/ublue-os/just/86-bazzite-windows.just /usr/bin/boot-windows
+sed -i '/86-bazzite-windows/d' /usr/share/ublue-os/justfile 2>/dev/null || true
+
+say "Guard: never change the laptop's firmware or its start-up list"
+systemctl mask fwupd.service fwupd-refresh.service fwupd-refresh.timer systemd-boot-update.service bootloader-update.service
+# On first start, shim's "fallback" program would add an entry to the laptop's own start-up list. Without it,
+# shim simply starts the file beside it, so GRUB and the key manager are put there instead.
+for shim in /usr/lib/efi/shim/*/EFI; do
+  rm -f "$shim"/BOOT/fb*.efi "$shim"/fedora/BOOT*.CSV
+  cp "$shim/fedora/mmx64.efi" "$shim/BOOT/mmx64.efi"
+done
+for grub in /usr/lib/efi/grub2/*/EFI; do mkdir -p "$grub/BOOT"; cp "$grub/fedora/grubx64.efi" "$grub/BOOT/grubx64.efi"; done
+
+say "Services we want, and ones we don't"
+systemctl enable asusd.service 2>/dev/null || true   # started by the ASUS hardware itself on most versions
+systemctl enable jarvis-guard-firmware.service jarvis-laptop-settings.service
+systemctl mask vboxservice.service vmtoolsd.service vgauthd.service sshd.service sshd.socket
+systemctl disable ModemManager.service || true
+
+say "Firewall: nothing gets in unless we ask for it"
+sed -i 's/^DefaultZone=.*/DefaultZone=jarvis/' /etc/firewalld/firewalld.conf
+
+say "Look and name"
+rm -f /etc/xdg/autostart/bazzite-announcement.desktop
+dconf update
+printf 'JARVIS_OS_VERSION="%s"\n' "${JARVIS_VERSION}" > /usr/lib/jarvis-os/version
+sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Jarvis OS (built on Bazzite)"/' /usr/lib/os-release
+
+dnf5 clean all >/dev/null
+rm -rf /var/cache/* /var/log/* /var/lib/dnf /run/dnf 2>/dev/null || true

@@ -1,0 +1,11 @@
+# Drives inside the laptop (NVMe or SATA, not USB): hidden from the desktop, and read-only.
+SUBSYSTEM!="block", GOTO="jarvis_end"
+ENV{ID_BUS}=="usb", GOTO="jarvis_end"
+KERNEL=="nvme*n*", GOTO="jarvis_inside"
+KERNEL=="sd*", ENV{ID_BUS}=="ata", GOTO="jarvis_inside"
+GOTO="jarvis_end"
+LABEL="jarvis_inside"
+ENV{UDISKS_IGNORE}="1", ENV{UDISKS_AUTO}="0"
+ACTION=="add|change", ENV{DEVTYPE}=="disk", RUN+="/usr/libexec/jarvis-os/guard-drive %k"
+ACTION=="add|change", ENV{DEVTYPE}=="partition", RUN+="/usr/libexec/jarvis-os/guard-drive %k"
+LABEL="jarvis_end"

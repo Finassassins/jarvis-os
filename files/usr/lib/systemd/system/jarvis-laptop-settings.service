@@ -1,0 +1,9 @@
+[Unit]
+Description=Jarvis OS: 80% charge limit and cyan keyboard light
+After=asusd.service multi-user.target
+ConditionPathExistsGlob=/sys/class/power_supply/BAT*
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/jarvis-os/laptop-settings
+[Install]
+WantedBy=graphical.target

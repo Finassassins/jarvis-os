@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Run by udev for every drive built into the computer. Unless Jarvis OS itself is running from it, the drive is set
+# to read-only, so the Windows drive can't be changed even by accident.
+set -u
+dev="/dev/${1:?}"
+home_disks() {   # every real drive underneath the running system
+  local src; src=$(findmnt -nvo SOURCE /sysroot 2>/dev/null || findmnt -nvo SOURCE / 2>/dev/null)
+  [ -n "$src" ] && lsblk -snro NAME "$src" 2>/dev/null
+}
+home_disks | grep -qx "$(basename "$dev")" && exit 0
+blockdev --setro "$dev" && logger -t jarvis-guard "$dev set to read-only"

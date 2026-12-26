@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Starts a practice Jarvis OS disk like the laptop would: from USB, Secure Boot on, encrypted, with a pretend Windows drive
+inside. Then checks it works, and that the Windows drive and the firmware's start-up list came through untouched.
+usage: vm-test.py DISK PASSWORD TRUST-KEY.crt OUT-FOLDER"""
+import base64, hashlib, json, os, pathlib, re, socket, subprocess, sys, time
+disk, password, key, out = sys.argv[1], sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4]); out.mkdir(parents=True, exist_ok=True)
+OVMF = pathlib.Path('/usr/share/OVMF')
+sha = lambda f: hashlib.file_digest(open(f, 'rb'), 'sha256').hexdigest()
+
+# A pretend Windows drive: a start-up section and a filled main section.
+win = out / 'windows.img'; subprocess.run(['truncate', '-s', '512M', win], check=True)
+subprocess.run(['sfdisk', '-q', win], input='label: gpt\nsize=100MiB, type=uefi, name=WIN-EFI\ntype=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, name=Windows\n', text=True, check=True)
+with open(win, 'r+b') as f:
+    f.seek(120 << 20); f.write(os.urandom(64 << 20))
+win_before = sha(win)
+
+vars0, vars1 = out / 'vars-before.fd', out / 'vars.fd'
+subprocess.run(['virt-fw-vars', '-i', OVMF / 'OVMF_VARS_4M.ms.fd', '-o', vars0, '--add-mok', '5b0c5d1e-1d5a-4a7e-9b57-0a5f7c1f6a01', key, '--secure-boot'], check=True)
+vars1.write_bytes(vars0.read_bytes())
+
+CHECK = r'''
+say() { echo "JARVIS-CHECK $*" > /dev/ttyS0; }
+ok() { if eval "$2" >/dev/null 2>&1; then say "ok $1"; else say "FAIL $1"; fi; }
+for i in $(seq 60); do pgrep -f jarvis-os/home >/dev/null && break; sleep 3; done; sleep 15
+ok "Secure Boot is on" 'mokutil --sb-state | grep -q enabled'
+ok "running from an encrypted drive" 'lsblk -snro TYPE $(findmnt -nvo SOURCE /sysroot) | grep -q crypt'
+ok "the trust key is known, so the Nvidia driver will load" 'keyctl list %:.machine | grep -qi ublue || mokutil --list-enrolled | grep -qi ublue'
+ok "Windows drive is there" '[ -b /dev/nvme0n1p2 ]'
+ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p1)$(blockdev --getro /dev/nvme0n1p2)" = 111 ]'
+ok "writing to the Windows drive is refused" '! dd if=/dev/zero of=/dev/nvme0n1p2 bs=4k count=1 oflag=direct'
+ok "Windows drive is not mounted" '! lsblk -no MOUNTPOINTS /dev/nvme0n1 | grep -q "[^[:space:]]"'
+ok "Windows drive is hidden from the desktop" 'udevadm info /dev/nvme0n1p2 | grep -q UDISKS_IGNORE=1'
+ok "the drive Jarvis OS runs from is still writable" 'touch /var/.t && rm /var/.t'
+ok "firmware settings are read-only" 'findmnt -no OPTIONS /sys/firmware/efi/efivars | grep -qw ro'
+ok "firewall is on and closed" 'firewall-cmd --state && [ "$(firewall-cmd --get-default-zone)" = jarvis ]'
+ok "log-in screen service" 'systemctl is-active gdm'
+ok "home screen is open" 'pgrep -f jarvis-os/home'
+ok "home screen runs inside its safety box" '! pgrep -af jarvis-os | grep -q -- --no-sandbox'
+ok "Steam" 'command -v steam'
+ok "firmware updates off" '! systemctl is-active fwupd'
+bad=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' '); say "note services that failed: ${bad:-none}"
+say "note start-up time: $(systemd-analyze 2>/dev/null | head -1)"
+say finished; sleep 5; systemctl poweroff
+'''
+USER = r'''
+useradd -m -c "Test Person" tester; passwd -d tester; mkdir -p /etc/gdm
+printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=tester\nInitialSetupEnable=False\n' > /etc/gdm/custom.conf
+install -d -o tester -g tester /home/tester/.config; touch /home/tester/.config/gnome-initial-setup-done; chown tester:tester /home/tester/.config/*
+'''
+b64 = lambda s: base64.b64encode(s.encode()).decode()
+unit = lambda s, more: f'[Unit]\nDescription=Jarvis OS practice test\n{more}\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart=/usr/bin/bash -c "echo {b64(s)} | base64 -d | bash"\n'
+creds = {'systemd.extra-unit.jarvis-test-user.service': unit(USER, 'Before=gdm.service\nAfter=systemd-sysusers.service local-fs.target'), 'systemd.extra-unit.jarvis-test-check.service': unit(CHECK, 'After=gdm.service'),
+         'systemd.unit-dropin.graphical.target': '[Unit]\nWants=jarvis-test-user.service jarvis-test-check.service\n'}
+smbios = []
+for i, (k, v) in enumerate(creds.items()):
+    f = out / f'cred{i}'; f.write_text(f'io.systemd.credential.binary:{k}={b64(v)}'); smbios += ['-smbios', f'type=11,path={f}']
+
+kvm = os.access('/dev/kvm', os.W_OK); print('fast mode (KVM):', kvm, flush=True)
+q = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=' + ('kvm' if kvm else 'tcg'), '-cpu', 'host' if kvm else 'max', '-smp', '4', '-m', '6144', '-display', 'none', '-vga', 'none', '-device', 'virtio-vga,xres=1920,yres=1080',
+    '-global', 'driver=cfi.pflash01,property=secure,value=on', '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.secboot.fd', '-drive', f'if=pflash,format=raw,unit=1,file={vars1}',
+    '-device', 'qemu-xhci', '-drive', f'if=none,id=usb,format=raw,file={disk},cache=unsafe', '-device', 'usb-storage,drive=usb,bootindex=1,removable=on',
+    '-drive', f'if=none,id=win,format=raw,file={win}', '-device', 'nvme,drive=win,serial=PRETENDWINDOWS', '-nic', 'user,model=virtio-net-pci',
+    '-serial', f'unix:{out}/serial.sock,server=on,wait=off', '-qmp', f'unix:{out}/qmp.sock,server=on,wait=off', *smbios])
+
+def join(p):
+    for _ in range(100):
+        try: s = socket.socket(socket.AF_UNIX); s.connect(str(p)); return s
+        except OSError: time.sleep(.1)
+    sys.exit('the test computer did not start')
+ser, qmp = join(out / 'serial.sock'), join(out / 'qmp.sock'); ser.setblocking(False); qf = qmp.makefile('rw')
+def ask(c, **a):
+    qf.write(json.dumps({'execute': c, 'arguments': a}) + '\n'); qf.flush()
+    while True:
+        l = qf.readline()
+        if not l: return None
+        m = json.loads(l)
+        if 'return' in m or 'error' in m: return m
+qf.readline(); ask('qmp_capabilities')
+picture = lambda n: ask('screendump', filename=str(out / f'{n}.png'), format='png')
+KEYS = {' ': 'spc', '-': 'minus', '.': 'dot'}
+def type_it(s):
+    for c in s + '\n':
+        k = 'ret' if c == '\n' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
+        ask('send-key', keys=ks); time.sleep(.15)
+
+log, unlocked, shot, start, limit = '', False, 0, time.time(), 1200
+while q.poll() is None and time.time() - start < limit:
+    try: log += ser.recv(65536).decode('utf8', 'replace')
+    except BlockingIOError: time.sleep(.5)
+    if not unlocked and re.search(r'passphrase|password for', log, re.I): time.sleep(4); picture('1-password'); type_it(password); unlocked = True; print('password typed', flush=True)
+    if time.time() - shot > 30: shot = time.time(); picture('latest')
+    if 'JARVIS-CHECK finished' in log and not (out / '2-home.png').exists(): picture('2-home')
+if q.poll() is None: picture('stuck'); q.kill()
+q.wait(); (out / 'serial.log').write_text(log)
+
+lines = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l).strip() for l in log.splitlines() if 'JARVIS-CHECK' in l]; bad = 0
+def result(good, what):
+    global bad; print(('  ok   ' if good else '  FAIL ') + what); bad += not good
+print('\nJarvis OS start-up test')
+result('JARVIS-CHECK finished' in log, 'started, unlocked and finished its own checks')
+for l in lines:
+    t = l.split('JARVIS-CHECK ', 1)[1]
+    if t.startswith('ok '): result(True, t[3:])
+    elif t.startswith('FAIL '): result(False, t[5:])
+    elif t.startswith('note '): print('  note ' + t[5:])
+result(sha(win) == win_before, 'the pretend Windows drive is identical, byte for byte')
+def firmware(f):
+    j = out / (f.name + '.json'); subprocess.run(['virt-fw-vars', '-i', f, '--output-json', j], check=True); return {v['name']: v['data'] for v in json.loads(j.read_text())['variables']}
+a, b = firmware(vars0), firmware(vars1)
+named = [n for n in b if re.fullmatch(r'Boot[0-9A-F]{4}', n) and 'fedora' in bytes.fromhex(b[n]).decode('utf-16-le', 'ignore').lower()]
+result(not named, "nothing was added to the firmware's start-up list")
+result(all(a.get(n) == b.get(n) for n in ('PK', 'KEK', 'db', 'dbx')), 'the Secure Boot lists BitLocker watches did not change')
+sys.exit(1 if bad else 0)

@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Opened by the "Set up and sign in" button. Claude is fetched straight from Anthropic, and the user signs in themselves in the browser.
+export PATH="$HOME/.local/bin:$PATH"
+clear; echo "Setting up Jarvis"; echo
+if ! command -v claude >/dev/null; then
+  echo "Fetching Claude from Anthropic. This takes a minute or two..."
+  curl -fsSL https://claude.ai/install.sh -o "$XDG_RUNTIME_DIR/claude-install.sh" && bash "$XDG_RUNTIME_DIR/claude-install.sh" || { echo; echo "That didn't work. Check the internet and try again."; read -rp "Press Enter to close."; exit 1; }
+fi
+echo; echo "Now sign in: your browser will open. Use your own Claude account."; echo
+claude auth login; echo; read -rp "All done. Press Enter to close this window."

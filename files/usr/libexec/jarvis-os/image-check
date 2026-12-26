@@ -1,0 +1,25 @@
+#!/usr/bin/bash
+# Run at the end of every build: is everything in Jarvis OS that should be, and nothing that shouldn't?
+bad=0; ok() { if eval "$2" >/dev/null 2>&1; then echo "  ok   $1"; else echo "  FAIL $1"; bad=1; fi; }
+masked() { [ "$(readlink "/etc/systemd/system/$1")" = /dev/null ]; }
+echo "Jarvis OS image check"
+ok "home screen" '[ -f /usr/lib/jarvis-os/home/main.js ] && [ -x /usr/lib/jarvis-os/electron/electron ]'
+ok "home screen opens at log-in" '[ -f /etc/xdg/autostart/os.jarvis.Home.desktop ]'
+ok "Electron has every library it needs" '! ldd /usr/lib/jarvis-os/electron/electron | grep -q "not found"'
+ok "Steam" 'rpm -q steam steam-devices'
+ok "ASUS tools" 'rpm -q asusctl && [ -f /usr/lib/systemd/system/asusd.service ]'
+ok "Nvidia driver, signed" 'modinfo -F signer $(find /usr/lib/modules -name "nvidia.ko*" | head -1) | grep -qi ublue'
+ok "WiFi driver for the MT7922" 'find /usr/lib/modules -name "mt7921e.ko*" | grep -q .'
+ok "PS5 controller driver" 'find /usr/lib/modules -name "hid-playstation.ko*" | grep -q .'
+ok "trust key file" '[ -s /etc/pki/akmods/certs/akmods-ublue.der ]'
+ok "drive guard" '[ -x /usr/libexec/jarvis-os/guard-drive ] && [ -f /usr/lib/udev/rules.d/61-jarvis-guard-drive.rules ] && udevadm verify --no-style /usr/lib/udev/rules.d/61-jarvis-guard-drive.rules'
+ok "other drives are never mounted by themselves" 'masked ublue-os-media-automount.service'
+ok "firmware updates off" 'masked fwupd.service && masked fwupd-refresh.timer'
+ok "firmware settings made read-only" '[ -L /etc/systemd/system/sysinit.target.wants/jarvis-guard-firmware.service ]'
+ok "nothing left that adds itself to the laptop start-up list" '! find /usr/lib/efi -iname "fb*.efi" -o -iname "BOOTX64.CSV" | grep -q .'
+ok "start-up files sit together" 'ls /usr/lib/efi/shim/*/EFI/BOOT/BOOTX64.EFI /usr/lib/efi/shim/*/EFI/BOOT/mmx64.efi /usr/lib/efi/grub2/*/EFI/BOOT/grubx64.efi'
+ok "firewall closed" 'grep -q "^DefaultZone=jarvis" /etc/firewalld/firewalld.conf && firewall-offline-cmd --check-config'
+ok "no remote log-in" 'masked sshd.service'
+ok "UK keyboard" 'grep -rq "gb" /etc/dconf/db/distro.d/90-jarvis-os'
+ok "nothing personal" '! grep -rIlE "192\.168\.|/Users/" /usr/lib/jarvis-os/home'
+exit $bad

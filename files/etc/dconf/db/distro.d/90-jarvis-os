@@ -1,0 +1,35 @@
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='teal'
+clock-format='12h'
+show-battery-percentage=true
+enable-hot-corners=false
+
+[org/gnome/desktop/input-sources]
+sources=[('xkb', 'gb')]
+
+[org/gnome/desktop/background]
+picture-options='none'
+primary-color='#090D12'
+color-shading-type='solid'
+
+[org/gnome/desktop/screensaver]
+picture-options='none'
+primary-color='#090D12'
+lock-enabled=true
+
+[org/gnome/desktop/media-handling]
+automount=false
+automount-open=false
+
+[org/gnome/shell]
+enabled-extensions=['appindicatorsupport@rgcjonas.gmail.com', 'caffeine@patapon.info']
+welcome-dialog-last-shown-version='999'
+
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/jarvis/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/jarvis]
+binding='<Super>j'
+command='/usr/libexec/jarvis-os/home'
+name='Jarvis home screen'

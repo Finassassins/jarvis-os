@@ -1,0 +1,2 @@
+#!/usr/bin/bash
+exec /usr/lib/jarvis-os/electron/electron /usr/lib/jarvis-os/home "$@"
