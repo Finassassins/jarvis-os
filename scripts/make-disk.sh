@@ -8,6 +8,7 @@ set -euo pipefail
 image='' drive='' size=24G serial='' bytes='' virtual=0 encrypt=1 src=${JARVIS_SOURCE:-}
 while [ $# -gt 0 ]; do case $1 in --image) image=$2; shift 2;; --drive) drive=$2; shift 2;; --size) size=$2; shift 2;; --serial) serial=$2; shift 2;; --bytes) bytes=$2; shift 2;; --emulator-drive) virtual=1; shift;; --no-encryption) encrypt=0; shift;; *) echo "unknown: $1"; exit 2;; esac; done
 stop() { echo "STOPPED: $*" >&2; exit 1; }
+trap 'echo "STOPPED at line $LINENO: $BASH_COMMAND" >&2' ERR
 loops=(); cleanup() { set +e; umount -R /target 2>/dev/null; [ $encrypt = 1 ] && cryptsetup close jarvis-new 2>/dev/null; for l in "${loops[@]}"; do losetup -d "$l"; done; }; trap cleanup EXIT
 
 if [ -n "$drive" ]; then
@@ -52,7 +53,7 @@ done
 kargs=(--karg vconsole.keymap=gb)
 if [ $encrypt = 1 ]; then
   if [ -n "$drive" ]; then echo "Choose your encryption password. If it is ever forgotten there is no way back in."; cryptsetup luksFormat --type luks2 --verify-passphrase --batch-mode "$root"; cryptsetup open "$root" jarvis-new
-  else IFS= read -r pass; printf %s "$pass" | cryptsetup luksFormat --type luks2 --batch-mode "$root" -; printf %s "$pass" | cryptsetup open "$root" jarvis-new -; fi
+  else IFS= read -r pass || [ -n "$pass" ]; printf %s "$pass" | cryptsetup luksFormat --type luks2 --batch-mode "$root" -; printf %s "$pass" | cryptsetup open "$root" jarvis-new -; fi
   kargs+=(--karg "rd.luks.name=$(cryptsetup luksUUID "$root")=jarvis" --karg rd.luks.options=discard); top=/dev/mapper/jarvis-new
 else top=$root; fi
 mkfs.vfat -F32 -n JARVIS-EFI "$efi" >/dev/null; mkfs.ext4 -qF -L jarvis-boot "$boot"; mkfs.btrfs -qf -L jarvis "$top"
