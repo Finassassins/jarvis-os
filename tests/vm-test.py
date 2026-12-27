@@ -99,14 +99,14 @@ q = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=' + ('kvm' i
     '-global', 'driver=cfi.pflash01,property=secure,value=on', '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.secboot.fd', '-drive', f'if=pflash,format=raw,unit=1,file={vars1}',
     '-device', 'qemu-xhci', '-drive', f'if=none,id=usb,format=qcow2,file={layer},cache=unsafe', '-device', 'usb-storage,drive=usb,bootindex=1,removable=on',
     '-drive', f'if=none,id=win,format=raw,file={win}', '-device', 'nvme,drive=win,serial=PRETENDWINDOWS', '-nic', 'user,model=virtio-net-pci',
-    '-serial', f'unix:{out}/serial.sock,server=on,wait=off', '-qmp', f'unix:{out}/qmp.sock,server=on,wait=off', *smbios])
+    '-serial', f'file:{out}/serial.log', '-qmp', f'unix:{out}/qmp.sock,server=on,wait=off', *smbios])
 
 def join(p):
     for _ in range(100):
         try: s = socket.socket(socket.AF_UNIX); s.connect(str(p)); return s
         except OSError: time.sleep(.1)
     sys.exit('the test computer did not start')
-ser, qmp = join(out / 'serial.sock'), join(out / 'qmp.sock'); ser.setblocking(False); qf = qmp.makefile('rw')
+qmp = join(out / 'qmp.sock'); qf = qmp.makefile('rw')
 def ask(c, **a):
     qf.write(json.dumps({'execute': c, 'arguments': a}) + '\n'); qf.flush()
     while True:
@@ -130,8 +130,7 @@ before_key, person = 0, by_hand
 LOGIN = 'Practice-Kettle-42'
 log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 900
 while q.poll() is None and time.time() - start < limit:
-    try: log += ser.recv(65536).decode('utf8', 'replace')
-    except BlockingIOError: time.sleep(.5)
+    time.sleep(.5); log = (out / 'serial.log').read_text(errors='replace')   # a file, because a socket nobody is reading can stop for good
     if KEY_STEPS:
         if 'Booting in' in log:
             before_key = log.count('GRUB version')   # starts from before the key was known don't count
@@ -150,7 +149,7 @@ while q.poll() is None and time.time() - start < limit:
     if time.time() - shot > 30: shot = time.time(); n = int((shot - start) // 30); picture(f'at-{n * 30:04d}s')
     if 'JARVIS-CHECK finished' in log and not (out / '2-home.png').exists(): picture('2-home')
 if q.poll() is None: picture('stuck'); q.kill()
-q.wait(); (out / 'serial.log').write_text(log)
+q.wait(); log = (out / 'serial.log').read_text(errors='replace')
 
 lines = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l).strip() for l in log.splitlines() if 'JARVIS-CHECK' in l]; bad = 0
 def result(good, what):
