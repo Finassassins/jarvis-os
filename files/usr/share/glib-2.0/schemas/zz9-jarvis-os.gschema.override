@@ -1,0 +1,14 @@
+# The same dark and cyan look everywhere, including the first-start and log-in screens, which don't read the usual settings.
+[org.gnome.desktop.interface]
+color-scheme='prefer-dark'
+accent-color='teal'
+
+[org.gnome.desktop.background]
+picture-uri=''
+picture-uri-dark=''
+picture-options='none'
+primary-color='#090D12'
+color-shading-type='solid'
+
+[org.gnome.login-screen]
+logo='/usr/share/pixmaps/jarvis-os-logo.png'

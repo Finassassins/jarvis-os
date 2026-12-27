@@ -60,9 +60,18 @@ say "Look and name"
 rm -f /etc/xdg/autostart/bazzite-announcement.desktop /etc/skel/.config/autostart/{bazzite-portal,steam}.desktop
 echo 'LANG=en_GB.UTF-8' > /etc/locale.conf
 ln -sf ../usr/share/zoneinfo/Europe/London /etc/localtime
+glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 dconf update
 printf 'JARVIS_OS_VERSION="%s"\n' "${JARVIS_VERSION}" > /usr/lib/jarvis-os/version
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Jarvis OS (built on Bazzite)"/' /usr/lib/os-release
+
+say "Our logo on the password screen (it lives in the start-up image, so that is rebuilt)"
+kver=$(ls /usr/lib/modules); [ "$(wc -w <<<"$kver")" = 1 ]
+mkdir -p /var/roothome   # /root points here, and the tool complains without it
+DRACUT_NO_XATTR=1 dracut --force --no-hostonly --reproducible --kver "$kver" "/usr/lib/modules/$kver/initramfs.img" >/tmp/dracut.log 2>&1 || { cat /tmp/dracut.log; exit 1; }
+if grep -E "ERROR|FAILED" /tmp/dracut.log; then exit 1; fi
+rmdir /var/roothome 2>/dev/null || true
+chmod 0600 "/usr/lib/modules/$kver/initramfs.img"
 
 dnf5 clean all >/dev/null
 rm -rf /var/cache/* /var/log/* /var/lib/dnf /run/dnf 2>/dev/null || true
