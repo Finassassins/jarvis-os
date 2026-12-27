@@ -152,9 +152,11 @@ def join(p):
     sys.exit('the test computer did not start')
 qmp = join(out / 'qmp.sock'); qf = qmp.makefile('rw')
 def ask(c, **a):
-    qf.write(json.dumps({'execute': c, 'arguments': a}) + '\n'); qf.flush()
+    try: qf.write(json.dumps({'execute': c, 'arguments': a}) + '\n'); qf.flush()
+    except OSError: return None   # it has just switched itself off
     while True:
-        l = qf.readline()
+        try: l = qf.readline()
+        except OSError: return None
         if not l: return None
         m = json.loads(l)
         if 'return' in m or 'error' in m: return m
@@ -214,4 +216,4 @@ named = [n for n in b if re.fullmatch(r'Boot[0-9A-F]{4}', n) and 'fedora' in byt
 result(not named, "nothing was added to the firmware's start-up list")
 result(all(a.get(n) is not None and a.get(n) == b.get(n) for n in ('PK', 'KEK', 'db', 'dbx')), 'the Secure Boot lists BitLocker watches did not change')
 print('  note firmware notes that are new or different: ' + (', '.join(sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))) or 'none'))
-sys.exit(1 if bad else 0)
+sys.stdout.flush(); os._exit(1 if bad else 0)   # no tidying up of a connection that has already gone
