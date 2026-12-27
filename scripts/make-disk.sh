@@ -61,13 +61,6 @@ BOOTC_SKIP_SELINUX_HOST_CHECK=1 bootc install to-filesystem --generic-image --sk
   --root-mount-spec "UUID=$(u "$top")" --boot-mount-spec "UUID=$(u "$boot")" --karg rw --karg rootflags=compress=zstd:1 "${kargs[@]}" /target
 # The trust key goes on the start-up section, so it can be added from the laptop's blue key screen with Secure Boot left on.
 install -Dm644 /etc/pki/akmods/certs/akmods-ublue.der /target/boot/efi/JARVIS-TRUST-KEY.der
-cat > /target/boot/grub2/custom.cfg <<'G'
-# The laptop only starts Jarvis OS once it knows its trust key. Until then the normal choice fails, and this one is taken by itself.
-menuentry "Add the Jarvis OS trust key (first time only)" --id trust-key {
-  search --no-floppy --label JARVIS-EFI --set=esp
-  chainloader ($esp)/EFI/BOOT/mmx64.efi
-}
-set fallback="trust-key"
-G
+grep -q trust-key /target/boot/grub2/grub.cfg || stop "the start-up menu is missing the trust key choice"
 find /target/boot/efi -iname 'fb*.efi' | grep -q . && stop "a start-up file that changes the laptop's list got onto the drive"
 echo "--- start-up files on the drive"; (cd /target/boot/efi && find . -type f | sort); sync; echo "Done."
