@@ -1,10 +1,19 @@
 #!/usr/bin/bash
 # Opened by the "Set up and sign in" button. Claude is fetched straight from Anthropic, and the user signs in themselves in the browser.
-export PATH="$HOME/.local/bin:$PATH"
+# --claudeai means his ordinary Claude plan, never the kind that bills for each use.
+export PATH="$HOME/.local/bin:$PATH"; unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 clear; echo "Setting up Jarvis"; echo
 if ! command -v claude >/dev/null; then
   echo "Fetching Claude from Anthropic. This takes a minute or two..."
-  curl -fsSL https://claude.ai/install.sh -o "$XDG_RUNTIME_DIR/claude-install.sh" && bash "$XDG_RUNTIME_DIR/claude-install.sh" || { echo; echo "That didn't work. Check the internet and try again."; read -rp "Press Enter to close."; exit 1; }
+  get=$(mktemp -d); trap 'rm -rf "$get"' EXIT
+  if ! curl -fsSL https://claude.ai/install.sh -o "$get/install.sh" || ! bash "$get/install.sh" >"$get/log" 2>&1 || ! command -v claude >/dev/null; then
+    echo; echo "That didn't work. Check the internet and try again."; [ "${1:-}" = fetch-only ] && { tail -20 "$get/log"; exit 1; }; read -rp "Press Enter to close."; exit 1
+  fi
 fi
-echo; echo "Now sign in: your browser will open. Use your own Claude account."; echo
-claude auth login; echo; read -rp "All done. Press Enter to close this window."
+[ "${1:-}" = fetch-only ] && exit 0
+if ! claude auth status >/dev/null 2>&1; then
+  echo "Now sign in. Your browser will open. Use your own Claude account."; echo "Only type your password into the browser page, never in here."; echo
+  claude auth login --claudeai
+fi
+echo
+if claude auth status >/dev/null 2>&1; then echo "Signed in. Jarvis is ready. This window will close by itself."; sleep 3; else read -rp "Not signed in yet. Press Enter to close, then try again."; fi

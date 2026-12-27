@@ -10,6 +10,15 @@ grep -q '^gpgcheck=1' /etc/yum.repos.d/asus-linux.repo
 dnf5 -y install --setopt=install_weak_deps=False asusctl-6.3.8 gnome-initial-setup   # only the version that was tested
 rm -f /etc/yum.repos.d/asus-linux.repo
 
+say "Web browser (Fedora's own Firefox)"
+# Its one missing part is a small plug-in for video calls, which clashes with Bazzite's newer copy of the same thing. So Firefox is
+# checked against Fedora's signature here, and put in without that one part. Anything else missing stops the build.
+dnf5 -y install --setopt=install_weak_deps=False mozilla-filesystem
+mkdir -p /tmp/ff; dnf5 -y download --destdir=/tmp/ff --arch=x86_64 firefox firefox-langpacks
+for f in /tmp/ff/*.rpm; do rpmkeys --checksig "$f" | grep -q 'digests signatures OK$'; done
+missing=$(rpm -i --test /tmp/ff/*.rpm 2>&1 | grep 'is needed by' | grep -v 'mozilla-openh264' || true); [ -z "$missing" ] || { echo "$missing"; exit 1; }
+rpm -i --nodeps /tmp/ff/*.rpm
+
 say "Our own files"
 cp -a /ctx/files/. /
 chmod 0755 /usr/libexec/jarvis-os/*
@@ -23,9 +32,10 @@ python3 -c 'import zipfile,sys; zipfile.ZipFile("/tmp/electron.zip").extractall(
 chmod 0755 /usr/lib/jarvis-os/electron/{electron,chrome_crashpad_handler}
 rm -f /usr/lib/jarvis-os/electron/chrome-sandbox   # the kernel's own sandbox is used instead, so nothing needs root
 cp -a /ctx/home-app/. /usr/lib/jarvis-os/home/
+cp -a /ctx/link /usr/lib/jarvis-os/link
 rm -rf /usr/lib/jarvis-os/home/test
 find /usr/lib/jarvis-os -type d -exec chmod 0755 {} +
-find /usr/lib/jarvis-os/home -type f -exec chmod 0644 {} +
+find /usr/lib/jarvis-os/home /usr/lib/jarvis-os/link -type f -exec chmod 0644 {} +
 
 say "Guard: never mount or write to the laptop's own drive"
 systemctl disable ublue-os-media-automount.service
@@ -67,6 +77,10 @@ say "Look and name"
 rm -f /etc/xdg/autostart/bazzite-announcement.desktop /etc/skel/.config/autostart/{bazzite-portal,steam}.desktop
 echo 'LANG=en_GB.UTF-8' > /etc/locale.conf
 ln -sf ../usr/share/zoneinfo/Europe/London /etc/localtime
+for f in /etc/xdg/mimeapps.list /usr/share/applications/mimeapps.list; do   # Firefox opens web pages
+  [ -f "$f" ] || printf '[Default Applications]\n' > "$f"
+  for t in x-scheme-handler/http x-scheme-handler/https text/html application/xhtml+xml; do sed -i "\#^$t=#d" "$f"; sed -i "/^\[Default Applications\]/a $t=org.mozilla.firefox.desktop" "$f"; done
+done
 glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 dconf update
 printf 'JARVIS_OS_VERSION="%s"\n' "${JARVIS_VERSION}" > /usr/lib/jarvis-os/version

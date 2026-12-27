@@ -19,6 +19,8 @@ function friendly(s) {
   if (/network|ENOTFOUND|ECONN|fetch failed|timed? ?out/i.test(s)) return 'I could not reach the internet.';
   return 'Something went wrong talking to Claude.';
 }
+/** Always his own Claude plan: a stray pay-as-you-go key on the laptop is never used. */
+const clean = (e) => { const o = { ...e }; for (const k of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']) delete o[k]; return o; };
 const oops = (s) => { const text = friendly(s); return { t: 'error', text, sign: /sign in/.test(text) }; };
 class Brain {
   constructor({ claude, on, cwd }) { this.claude = claude; this.on = on; this.sessions = {}; this.proc = null; this.cwd = cwd || path.join(os.homedir(), '.local/share/jarvis-os/chat'); }
@@ -28,7 +30,7 @@ class Brain {
     if (a.where !== 'claude') return false;
     const bin = this.claude(); if (!bin) { this.on({ t: 'error', text: 'Claude is not set up on this laptop yet.' }); return false; }
     fs.mkdirSync(this.cwd, { recursive: true });
-    const r = new Reader(this.on), p = this.proc = spawn(bin, claudeArgs(a, this.sessions[id]), { cwd: this.cwd, stdio: ['pipe', 'pipe', 'pipe'] }); let err = '';
+    const r = new Reader(this.on), p = this.proc = spawn(bin, claudeArgs(a, this.sessions[id]), { cwd: this.cwd, env: clean(process.env), stdio: ['pipe', 'pipe', 'pipe'] }); let err = '';
     p.stdout.setEncoding('utf8'); p.stdout.on('data', (d) => r.push(d)); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
     p.on('error', () => { this.proc = null; this.on({ t: 'error', text: 'Claude would not start.' }); });
     p.on('close', () => { if (this.proc !== p) return; this.proc = null; if (r.session) this.sessions[id] = r.session; if (!r.ended) this.on(p.stopped ? { t: 'done' } : oops(err)); });

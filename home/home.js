@@ -9,15 +9,15 @@
     if (!st) return; clock();
     chip('c-net', { wifi: 'Wi-Fi on', cable: 'Online by cable', off: 'No internet', unknown: 'Internet unknown' }[st.net], st.net === 'off' ? 'bad' : '');
     chip('c-kbd', st.keyboard === null ? '' : 'Keyboard light: ' + (st.keyboard ? 'on' : 'off')); const b = st.battery; chip('c-bat', b ? `Battery ${b.percent}%` + (b.limit < 100 ? ` (limit ${b.limit}%)` : '') : '', b && b.percent < 20 && b.status !== 'Charging' ? 'bad' : 'good');
-    $('sub').textContent = !st.hasClaude ? 'Jarvis needs signing in before he can talk.' : st.mac ? 'The Mac is connected.' : st.macLinked ? "I can't reach the Mac just now." : 'The Mac has not been linked yet.';
+    $('sub').textContent = !st.hasClaude ? 'Jarvis needs signing in before he can talk.' : st.mac ? 'The Mac is connected.' : st.macLinked ? "I can't reach the Mac just now." : 'The Mac has not been linked yet.'; $('linkmac').hidden = st.macLinked && st.hasLink;
     for (const t of document.querySelectorAll('.tile')) { const n = t.dataset.need, away = !!n && !st.mac; t.classList.toggle('away', away); t.querySelector('.need').textContent = n ? (away ? 'Mac not connected' : n === 'mac5' ? 'Needs the 5TB drive' : '') : ''; }
     const u = st.update, words = u && { available: 'Update available', installing: 'Installing update…', ready: 'Restart to finish update', refused: 'Update stopped', failed: 'Update didn’t work' }[u.state]; $('update').hidden = !words; $('update').textContent = words || ''; $('update').disabled = !!u && u.state === 'installing';
     who();
   }
   const look = async () => { st = await os.status() || st; draw(); };
   // ---- the six
-  const why = (a) => (a.where === 'claude' ? (!st || st.hasClaude ? (st && st.net === 'off' ? 'Needs the internet.' : '') : 'Not signed in yet.') : a.where === 'mac' ? (st && st.mac ? 'Opens in the Mac link.' : 'Needs the Mac.') : 'Not set up yet. Coming in a later build.');
-  function who() { document.documentElement.style.setProperty('--accent', now.color); $('who').textContent = $('chatwho').textContent = now.name; $('tier').textContent = now.tier; $('ready').textContent = busy ? 'Thinking…' : why(now) || 'Ready.'; $('box').placeholder = `Ask ${now.name} anything`; $('corebox').classList.toggle('busy', busy); $('signin').hidden = !(now.where === 'claude' && ((st && !st.hasClaude) || needSign)); for (const p of $('team').children) { const a = team.find((x) => x.id === p.dataset.id), on = a === now; p.style.background = on ? a.color : 'none'; p.style.borderColor = a.color + (on ? '' : '80'); p.style.color = on ? '#090D12' : a.color; p.setAttribute('aria-pressed', on); } }
+  const why = (a) => (a.where === 'claude' ? (!st || st.hasClaude ? (st && st.net === 'off' ? 'Needs the internet.' : '') : 'Not signed in yet.') : a.where === 'mac' ? (st && st.mac ? 'Opens in its own window.' : 'Needs the Mac.') : 'Not set up yet. Coming in a later build.');
+  function who() { document.documentElement.style.setProperty('--accent', now.color); $('who').textContent = $('chatwho').textContent = now.name; $('tier').textContent = now.tier; $('ready').textContent = busy ? 'Thinking…' : why(now) || 'Ready.'; $('box').placeholder = `Ask ${now.name} anything`; $('corebox').classList.toggle('busy', busy); $('signin').hidden = !(now.where === 'claude' && ((st && !st.hasClaude) || needSign)); const far = now.where === 'mac'; $('openit').hidden = !far || !!(st && st.macLinked && st.hasLink && !st.mac); $('openit').textContent = st && st.mac && st.hasLink ? `Open ${now.name}` : 'Link the Mac'; for (const p of $('team').children) { const a = team.find((x) => x.id === p.dataset.id), on = a === now; p.style.background = on ? a.color : 'none'; p.style.borderColor = a.color + (on ? '' : '80'); p.style.color = on ? '#090D12' : a.color; p.setAttribute('aria-pressed', on); } }
   for (const a of team) { const p = document.createElement('button'); p.className = 'pill'; p.dataset.id = a.id; p.textContent = a.name; p.onclick = () => { if (busy) return; now = a; who(); lines(); $('box').focus(); }; $('team').append(p); }
   // ---- chat
   const lines = () => { $('lines').replaceChildren(...(chats[now.id] = chats[now.id] || [])); $('lines').scrollTop = 1e9; }, add = (c, t) => { const l = mk('line ' + c, t); (chats[now.id] = chats[now.id] || []).push(l); $('lines').append(l); $('lines').scrollTop = 1e9; return l; };
@@ -27,7 +27,24 @@
   $('close').onclick = () => chat(false); $('new').onclick = () => { if (busy) return; os.fresh(now.id); chats[now.id] = []; lines(); $('box').focus(); };
   // ---- tiles
   const note = (t) => { $('sub').textContent = t; clearTimeout(note.t); note.t = setTimeout(draw, 6000); };
-  $('tiles').onclick = async (e) => { const t = e.target.closest('.tile'); if (!t) return; const id = t.dataset.t; if (id === 'chats') return chat(true); if (t.dataset.need && !(st && st.mac)) return note(st && st.macLinked ? 'That needs the Mac, and I can’t reach it just now.' : 'That needs the Mac, and it has not been linked yet.'); if (id === 'sweep' && !(st && st.hasSweep)) return note('The Sweep Book link has not been added on this laptop yet.'); if (!await os.act(t.dataset.need ? 'mac' : id)) note("That didn't open."); };
+  $('tiles').onclick = async (e) => { const t = e.target.closest('.tile'); if (!t) return; const id = t.dataset.t; if (id === 'chats') return chat(true); if (t.dataset.need && !(st && st.mac)) return (st && st.macLinked && st.hasLink ? note('That needs the Mac, and I can’t reach it just now.') : linkUp()); if (id === 'sweep' && !(st && st.hasSweep)) return note('The Sweep Book link has not been added on this laptop yet.'); if (!await os.act(id)) note("That didn't open."); };
+  // ---- linking to the Mac
+  const box = $('linkbox'), step = (t, p, code, yes, no) => { $('link-t').textContent = t; $('link-p').textContent = p; $('link-code').hidden = !code; $('link-code').textContent = code || ''; $('link-yes').hidden = !yes; $('link-yes').textContent = yes || ''; $('link-no').textContent = no || 'Cancel'; if (!box.open) box.showModal(); };
+  let asked = '';
+  function linkUp() { asked = ''; step('Link the Mac', 'Your phone will ask you to say yes, so have the Jarvis app ready. Both need to be on your home Wi-Fi.', '', 'Start'); }
+  $('linkmac').onclick = linkUp; $('link-yes').onclick = () => { if (asked === 'confirm') { asked = 'sent'; os.linkSame(true); } else os.link(); };
+  $('link-no').onclick = () => { if (asked === 'confirm') { asked = ''; return os.linkSame(false); } box.close(); }; box.addEventListener('close', () => { os.linkStop(); look(); });
+  os.onLink((m) => {
+    if (!box.open) return; asked = m.state;
+    if (m.state === 'looking') step('Looking for the Mac…', 'This can take half a minute.');
+    else if (m.state === 'hello') step('Found the Mac', 'Getting the six figures ready…');
+    else if (m.state === 'code') step('Check your phone', 'Open the Jarvis app on your phone. Only say yes if it shows these same figures.', m.code);
+    else if (m.state === 'confirm') step('Were they the same?', 'Your phone said yes. Did it show exactly these figures?', m.code, 'Yes, the same', 'No, different');
+    else if (m.state === 'fetching') step('Linked', 'The Mac is sending its laptop app…');
+    else if (m.state === 'done') step('All done', 'The Mac is linked, and its tiles work now.', '', '', 'Close');
+    else if (m.state === 'stopped' && m.why) step('Not linked', m.why, '', 'Try again', 'Close');
+  });
+  $('openit').onclick = () => { if (st && st.mac && st.hasLink) os.act('ultron'); else linkUp(); };
   // ---- power, always asked first
   const sure = (t, p, yes, what) => { $('sure-t').textContent = t; $('sure-p').textContent = p; $('sure-yes').textContent = yes; $('sure-yes').onclick = () => { $('sure').close(); os.act(what); }; $('sure').showModal(); };
   $('signin').onclick = () => { needSign = false; who(); os.act('signin'); };

@@ -1,0 +1,15 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DontCheckDefaultBrowser": true,
+    "NoDefaultBookmarks": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "SkipOnboarding": true, "MoreFromMozilla": false, "FirefoxLabs": false },
+    "FirefoxHome": { "Search": true, "TopSites": false, "SponsoredTopSites": false, "Pocket": false, "SponsoredPocket": false, "Stories": false, "SponsoredStories": false },
+    "EnableTrackingProtection": { "Value": true, "Cryptomining": true, "Fingerprinting": true },
+    "HttpsOnlyMode": "enabled",
+    "RequestedLocales": ["en-GB"]
+  }
+}

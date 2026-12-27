@@ -31,6 +31,7 @@ drive 400M "$one"; printf p | cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-fo
 drive 400M "$one"; dd if=/dev/urandom of="${L}p1" bs=1M count=50 status=none; SAY='not recognised' try refused "a section nothing recognises" "$y" "${go[@]}"
 drive 400M 'size=100MiB, type=linux' "$one"; mkfs.ext4 -qF "${L}p2"; SAY='ext4 section' try refused "first section empty, second one full" "$y" "${go[@]}"
 drive 400M "$one, name=\"Time Machine\""; SAY='named "Time Machine"' try refused "an empty section named Time Machine" "$y" "${go[@]}"
+drive 400M "$one, name=\"LIBRARY\""; SAY='named "LIBRARY"' try refused "an empty section named LIBRARY (part of the 5TB drive)" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; dd if=/dev/urandom of="$L" bs=1M seek=60 count=100 conv=notrunc status=none; SAY='outside its sections' try refused "data after the last section" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; printf x | dd of="$L" bs=1 seek=150000003 conv=notrunc status=none; SAY='outside its sections' try refused "a single stray byte outside the sections" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; try wiped "one small empty section and nothing else goes ahead" "$y" "${go[@]}"

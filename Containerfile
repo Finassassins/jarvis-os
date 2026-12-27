@@ -4,6 +4,7 @@ FROM scratch AS ctx
 COPY build /build
 COPY files /files
 COPY home /home-app
+COPY link /link
 
 FROM ${BASE}
 ARG JARVIS_VERSION=dev

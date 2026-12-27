@@ -58,6 +58,20 @@ ok "home screen helper is on" 'shell gnome-extensions info home@jarvis-os | grep
 ok "straight to the home screen, not the overview" 'shell gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Get org.gnome.Shell OverviewActive | grep -q false'
 ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzite-portal"'
 ok "firmware updates off" '! systemctl is-active fwupd'
+as_him() { shell systemd-run --user --wait --quiet "$@"; }
+D=/home/tester/.local/share/jarvis-laptop/app; install -d -o tester -g tester /home/tester/.local /home/tester/.local/share /home/tester/.local/share/jarvis-laptop "$D"
+echo '{"name":"x","version":"9.9.9","main":"main.js"}' > "$D/package.json"
+echo 'const {app,safeStorage:s}=require("electron");app.whenReady().then(()=>{require("fs").writeFileSync(app.getPath("userData")+"/said",[app.getVersion(),app.getName(),s.isEncryptionAvailable(),process.argv.slice(-1)].join(" "));app.exit(0)})' > "$D/main.js"
+as_him timeout 40 /usr/lib/jarvis-os/electron/electron --password-store=basic /usr/lib/jarvis-os/link --open=mac
+say "note the Mac app said: $(cat /home/tester/.config/JARVIS/said)"
+ok "the Mac app opens at the right tool, and can't keep a key that skips Face ID" '[ "$(cat /home/tester/.config/JARVIS/said)" = "9.9.9 JARVIS false --open=mac" ]'
+as_him /usr/libexec/jarvis-os/set-up-claude fetch-only
+ok "Claude is fetched from Anthropic" 'shell /home/tester/.local/bin/claude --version'
+ok "and knows nobody is signed in" '! shell /home/tester/.local/bin/claude auth status'
+shell systemd-run --user --quiet ptyxis --new-window -- /usr/libexec/jarvis-os/set-up-claude
+for i in $(seq 40); do pgrep -u tester -f firefox >/dev/null && break; sleep 2; done; sleep 25
+ok "pressing sign in opens the web browser" 'pgrep -u tester -f firefox'
+say "note picture 3-sign-in"; sleep 5
 bad=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' '); say "note services that failed: ${bad:-none}"
 say "note start-up time: $(systemd-analyze 2>/dev/null | head -1)"
 say finished; sleep 5; systemctl poweroff
@@ -194,6 +208,8 @@ while q.poll() is None and time.time() - start < limit:
     if starts > seen: seen, typed = starts, time.time()
     if starts > opened and tries < 8 and time.time() - typed > 35: tries += 1; picture(f'1-password-{tries}'); type_it(password); typed = time.time(); print('password typed', flush=True)
     if time.time() - shot > 30: shot = time.time(); n = int((shot - start) // 30); picture(f'at-{n * 30:04d}s')
+    for n in re.findall(r'JARVIS-CHECK note picture ([\w-]+)', log):
+        if not (out / f'{n}.png').exists(): picture(n)
     if 'JARVIS-CHECK finished' in log and not (out / '2-home.png').exists(): picture('2-home')
 if q.poll() is None: picture('stuck'); q.kill()
 q.wait(); log = (out / 'serial.log').read_text(errors='replace')

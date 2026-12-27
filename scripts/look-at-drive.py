@@ -4,7 +4,7 @@ and make a full drive look empty. Anything it can't read or doesn't recognise co
 usage: look-at-drive.py /dev/sdX   (ends with 0 only if the drive is blank, or formatted and nearly empty like a new one)"""
 import os, re, subprocess, sys, tempfile
 dev = os.path.realpath(sys.argv[1]); short = os.path.basename(dev)
-NEVER = re.compile(r'ai drive|storage|time machine|nomad|backup', re.I)
+NEVER = re.compile(r'ai drive|storage|time machine|nomad|library|backup', re.I)
 MOST_FILES, MOST_BYTES = 200, 1_500_000_000   # what makers put on a new drive: a few help files and an app
 
 def no(why): print(f'NOT NEW: {why}'); sys.exit(1)

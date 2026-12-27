@@ -7,7 +7,7 @@
 <section id="left">
 <div><h1 id="hello">Good evening.</h1><div id="sub"></div></div>
 <div id="corebox"><svg id="core" viewBox="0 0 220 220" role="img" aria-label="Jarvis"><circle class="track" cx="110" cy="110" r="104"/><circle class="arc1" cx="110" cy="110" r="104"/><circle class="track2" cx="110" cy="110" r="82"/><circle class="arc2" cx="110" cy="110" r="82"/><circle class="halo" cx="110" cy="110" r="52"/><circle class="heart" cx="110" cy="110" r="34"/><circle class="eye" cx="110" cy="110" r="12"/></svg>
-<div><div id="who">Jarvis</div><div id="tier"></div><div id="ready" role="status"></div><button class="pill main" id="signin" hidden>Set up and sign in</button></div></div>
+<div><div id="who">Jarvis</div><div id="tier"></div><div id="ready" role="status"></div><button class="pill main" id="signin" hidden>Set up and sign in</button><button class="pill main" id="openit" hidden></button></div></div>
 <form id="ask"><label for="box" class="hide">Ask</label><input id="box" autocomplete="off" maxlength="20000" placeholder="Ask Jarvis anything"><button id="go" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></form>
 </section>
 <section id="tiles">
@@ -26,6 +26,7 @@
 </section>
 <section id="chat" hidden aria-label="Chat"><div id="chatbar"><b id="chatwho">Jarvis</b><button id="new">New chat</button><button id="close">Close</button></div><div id="lines" aria-live="polite"></div></section>
 </main>
-<footer><div class="row"><span class="tag">Assistant</span><div id="team" class="row"></div></div><div class="row"><button class="pill main" id="update" hidden></button><button class="pill" id="windows">Restart into Windows</button><button class="pill" id="lock">Lock</button><button class="pill round" id="off" aria-label="Turn off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v8M7 7a7 7 0 1 0 10 0"/></svg></button></div></footer>
+<footer><div class="row"><span class="tag">Assistant</span><div id="team" class="row"></div></div><div class="row"><button class="pill" id="linkmac" hidden>Link the Mac</button><button class="pill main" id="update" hidden></button><button class="pill" id="windows">Restart into Windows</button><button class="pill" id="lock">Lock</button><button class="pill round" id="off" aria-label="Turn off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v8M7 7a7 7 0 1 0 10 0"/></svg></button></div></footer>
 <dialog id="sure"><h2 id="sure-t"></h2><p id="sure-p"></p><div class="row"><button class="pill" id="sure-no">Cancel</button><button class="pill main" id="sure-yes"></button></div></dialog>
+<dialog id="linkbox" aria-labelledby="link-t"><h2 id="link-t"></h2><p id="link-p" role="status"></p><div id="link-code" hidden></div><div class="row"><button class="pill" id="link-no">Cancel</button><button class="pill main" id="link-yes" hidden></button></div></dialog>
 <script src="home.js"></script></body></html>

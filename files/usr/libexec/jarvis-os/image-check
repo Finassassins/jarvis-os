@@ -3,9 +3,10 @@
 bad=0; ok() { if eval "$2" >/dev/null 2>&1; then echo "  ok   $1"; else echo "  FAIL $1"; bad=1; fi; }
 masked() { [ "$(readlink "/etc/systemd/system/$1")" = /dev/null ]; }
 echo "Jarvis OS image check"
-ok "home screen" '[ -f /usr/lib/jarvis-os/home/main.js ] && [ -x /usr/lib/jarvis-os/electron/electron ]'
+ok "home screen" '[ -f /usr/lib/jarvis-os/home/main.js ] && [ -f /usr/lib/jarvis-os/link/main.js ] && [ -x /usr/lib/jarvis-os/electron/electron ]'
 ok "home screen opens at log-in" '[ -f /etc/xdg/autostart/os.jarvis.Home.desktop ]'
 ok "Electron has every library it needs" '! ldd /usr/lib/jarvis-os/electron/electron | grep -q "not found"'
+ok "web browser" 'rpm -q firefox && [ -f /usr/share/applications/org.mozilla.firefox.desktop ] && grep -q "^x-scheme-handler/https=org.mozilla.firefox.desktop" /etc/xdg/mimeapps.list && jq -e . /etc/firefox/policies/policies.json && command -v ptyxis'
 ok "Steam" 'rpm -q steam steam-devices'
 ok "ASUS tools" 'rpm -q asusctl && [ -f /usr/lib/systemd/system/asusd.service ]'
 ok "Nvidia driver, signed" 'modinfo -F signer $(find /usr/lib/modules -name "nvidia.ko*" | head -1) | grep -qi ublue'

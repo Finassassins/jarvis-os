@@ -1,5 +1,5 @@
 // What the home screen knows about the laptop. Everything here only looks; the few things that act are listed in ACTIONS.
-const fs = require('fs'), path = require('path'), net = require('net'), os = require('os'), { execFile, spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), net = require('net'), os = require('os'), { execFile, spawn } = require('child_process'), M = require('./maclink');
 const read = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
 const run = (cmd, args, ms = 4000) => new Promise((ok) => execFile(cmd, args, { timeout: ms }, (e, out) => ok({ ok: !e, out: String(out || '').trim() })));
 
@@ -27,6 +27,12 @@ const reach = (host, port = 8495, ms = 2500) => new Promise((ok) => {
 });
 
 const claudePath = () => [path.join(os.homedir(), '.local/bin/claude'), '/usr/local/bin/claude'].find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return true; } catch { return false; } }) || '';
+/** Is Claude signed in? Asked again every few seconds until it is, then only now and then. */
+let signed = { at: 0, in: false };
+async function signedIn(bin = claudePath(), now = Date.now()) {
+  if (!bin) return false; if (now - signed.at < (signed.in ? 600000 : 10000)) return signed.in;
+  const r = await run(bin, ['auth', 'status'], 15000); signed = { at: now, in: r.ok || /"loggedIn":\s*true/.test(r.out) }; return signed.in;
+}
 const linkApp = () => { const d = path.join(os.homedir(), '.local/share/jarvis-laptop/app'); return fs.existsSync(path.join(d, 'main.js')) ? d : ''; };
 /** The user's own links (such as the Sweep Book) stay on the laptop, not in the project. */
 function links(file = path.join(os.homedir(), '.config/jarvis-os/links.json')) {
@@ -43,16 +49,26 @@ function update(file = '/run/jarvis-os/update.json') {
 const updater = (what) => start('systemctl', ['start', '--no-block', '--no-ask-password', `jarvis-os-update@${what}.service`]);
 
 const start = (cmd, args = []) => new Promise((ok) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => ok(false)); p.on('spawn', () => { p.unref(); ok(true); }); });
+const LINK = process.env.JARVIS_LINK_DIR || path.join(__dirname, '..', 'link');   // see link/main.js
 const ACTIONS = {
   steam: () => start('steam'), web: () => start('xdg-open', ['https://www.google.com']), files: () => start('nautilus', ['--new-window']), settings: () => start('gnome-control-center'),
-  mac: () => (linkApp() ? start(process.execPath, [linkApp()]) : Promise.resolve(false)),
+  // Tiles that live on the Mac open its laptop app at the right tool.
+  ...Object.fromEntries(['mac', 'pictures', '3d', 'library', 'maps', 'trading', 'ultron'].map((t) => [t, () => (linkApp() ? start(process.execPath, ['--password-store=basic', LINK, `--open=${t}`]) : Promise.resolve(false))])),
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
   sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
   check: () => updater('check'), install: () => updater('install'),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),
 };
-async function status() {
-  const host = macAddress(), [net, mac] = await Promise.all([wifi(), reach(host)]);
-  return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: !!claudePath(), hasSweep: !!links().sweep, name: firstName(), update: update() };
+/** The router can give the Mac a new address. If it stops answering, look again on the same home network, at most every ten minutes.
+ *  Whatever answers still has to prove it's his Mac before the laptop app says a word to it. */
+let lookedAt = 0;
+async function moved(host, now = Date.now()) {
+  const same = M.mine().filter((a) => a.replace(/\d+$/, '') === host.replace(/\d+$/, '')); if (!same.length || now - lookedAt < 600000) return; lookedAt = now;
+  const [at] = await M.find({ near: same }); if (!at || at === host) return;
+  const f = linkFile(), d = M.load(f); if (d.host !== host) return; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f);
 }
-module.exports = { status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update };
+async function status() {
+  const host = macAddress(), [net, mac, inn] = await Promise.all([wifi(), reach(host), signedIn()]); if (host && !mac) moved(host);
+  return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
+}
+module.exports = { status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
