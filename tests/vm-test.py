@@ -128,17 +128,15 @@ def type_it(s, enter='\n'):
 KEY_STEPS = [['down'], ['down', 'ret'], ['ret'], ['down', 'ret'], ['down', 'ret'], ['down', 'ret'], ['ret']] if by_hand else []
 before_key, person = 0, by_hand
 LOGIN = 'Practice-Kettle-42'
-log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1300 if by_hand else 900
+log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 900
 while q.poll() is None and time.time() - start < limit:
     try: log += ser.recv(65536).decode('utf8', 'replace')
     except BlockingIOError: time.sleep(.5)
     if KEY_STEPS:
         if 'Booting in' in log:
+            before_key = log.count('GRUB version')   # starts from before the key was known don't count
             for n, keys in enumerate(KEY_STEPS): picture(f'key-{n + 1}'); press(*keys); time.sleep(3)
             KEY_STEPS = []; print('trust key added on the key screen', flush=True)
-            try: log += ser.recv(1 << 20).decode('utf8', 'replace')
-            except BlockingIOError: pass
-            before_key = log.count('GRUB version')
         elif time.time() - start > 180: print('the key screen never came up'); break
         continue
     if person and 'the first-start screen is up' in log:
