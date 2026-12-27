@@ -24,7 +24,9 @@ ok "no silent updates" '! systemctl is-enabled uupd.timer'
 ok "UK keyboard" 'grep -rq "gb" /etc/dconf/db/distro.d/90-jarvis-os'
 ok "nothing else opens at log-in" '[ -z "$(ls /etc/skel/.config/autostart 2>/dev/null)" ]'
 ok "home screen helper matches this desktop version" 'grep -q "\"$(gnome-shell --version | grep -oE "[0-9]+" | head -1)\"" /usr/share/gnome-shell/extensions/home@jarvis-os/metadata.json'
-I=$(ls /usr/lib/modules/*/initramfs.img); L=$(lsinitrd "$I" 2>/dev/null)
+I=$(ls /usr/lib/modules/*/initramfs.img)
+# shellcheck disable=SC2034  # used inside the checks below
+L=$(lsinitrd "$I" 2>/dev/null)
 ok "start-up image can open the encrypted drive, from USB, with a UK keyboard" 'for x in systemd-cryptsetup ostree-prepare-root usb-storage uas nvidia gb.map; do grep -q "$x" <<<"$L" || grep -q "$x" /usr/lib/modules/*/modules.builtin || exit 1; done'
 ok "our logo on the password screen" 'cmp <(lsinitrd -f usr/share/plymouth/themes/spinner/watermark.png "$I" 2>/dev/null) /usr/share/plymouth/themes/spinner/watermark.png'
 ok "UK dates" 'locale -a | grep -qi "en_GB.utf" && [ -e /etc/localtime ]'
