@@ -140,7 +140,8 @@ while q.poll() is None and time.time() - start < limit:
         continue
     if person and 'the first-start screen is up' in log:
         person = False; picture('login-0'); press('ret'); time.sleep(4); picture('login-1'); type_it('Test Person', ''); time.sleep(4); picture('login-2'); press('alt+n'); time.sleep(4); picture('login-3')
-        type_it(LOGIN, '\t\t'); type_it(LOGIN, '')   # one Tab lands on the show-password eye; time.sleep(3); picture('login-4'); press('alt+n'); time.sleep(6); picture('login-5'); press('ret'); time.sleep(5); picture('login-6')
+        # two Tabs, because one lands on the show-password eye
+        type_it(LOGIN, '\t\t'); type_it(LOGIN, ''); time.sleep(3); picture('login-4'); press('alt+n'); time.sleep(6); picture('login-5'); press('ret'); time.sleep(5); picture('login-6')
     # Typed on the ordinary keyboard, at the ordinary password screen, until the drive opens (at most six goes).
     # Bazzite restarts itself once after the very first start, so each start gets its own password.
     starts, opened = log.count('GRUB version') - before_key, log.count('unlocked with the keyboard')
