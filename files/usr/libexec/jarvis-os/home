@@ -1,2 +1,4 @@
 #!/usr/bin/bash
+# Only for a real person's log-in, not the log-in screen or the first-start screen.
+[ "$(id -u)" -ge 1000 ] && [ "$(id -u)" -lt 60000 ] || { [ -n "${JARVIS_HOME_PICTURE:-}" ] || exit 0; }
 exec /usr/lib/jarvis-os/electron/electron /usr/lib/jarvis-os/home "$@"

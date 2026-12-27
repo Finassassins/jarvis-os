@@ -31,6 +31,9 @@ drive 400M "$one"; printf p | cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-fo
 drive 400M "$one"; dd if=/dev/urandom of="${L}p1" bs=1M count=50 status=none; SAY='not recognised' try refused "a section nothing recognises" "$y" "${go[@]}"
 drive 400M 'size=100MiB, type=linux' "$one"; mkfs.ext4 -qF "${L}p2"; SAY='ext4 section' try refused "first section empty, second one full" "$y" "${go[@]}"
 drive 400M "$one, name=\"Time Machine\""; SAY='named "Time Machine"' try refused "an empty section named Time Machine" "$y" "${go[@]}"
+drive 200M 'size=50MiB, type=linux'; dd if=/dev/urandom of="$L" bs=1M seek=60 count=100 conv=notrunc status=none; SAY='outside its sections' try refused "data after the last section" "$y" "${go[@]}"
+drive 200M 'size=50MiB, type=linux'; printf x | dd of="$L" bs=1 seek=150000003 conv=notrunc status=none; SAY='outside its sections' try refused "a single stray byte outside the sections" "$y" "${go[@]}"
+drive 200M 'size=50MiB, type=linux'; try wiped "one small empty section and nothing else goes ahead" "$y" "${go[@]}"
 if command -v mkfs.ntfs >/dev/null; then drive 400M "$one"; mkfs.ntfs -qQF "${L}p1" >/dev/null; SAY='ntfs section' try refused "a Windows (NTFS) section" "$y" "${go[@]}"; else echo "  skip NTFS (no tool to make one)"; [ -z "$must" ] || fail=1; fi
 drive 400M "$one"; printf '\353\130\220-FVE-FS-' | dd of="${L}p1" conv=notrunc status=none; SAY='not recognised' try refused "a BitLocker section" "$y" "${go[@]}"
 drive 400M "$one"; mkfs.vfat -F32 -n NEW "${L}p1" >/dev/null

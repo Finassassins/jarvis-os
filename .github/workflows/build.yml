@@ -8,7 +8,7 @@ concurrency: { group: jarvis-os, cancel-in-progress: true }
 jobs:
   jarvis-os:
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Tools
@@ -36,9 +36,13 @@ jobs:
         timeout-minutes: 25
         run: |
           sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result"
+      - name: Do it all by hand on a computer that has never seen it (trust key, password, log-in)
+        timeout-minutes: 30
+        run: |
+          sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result/by-hand" by-hand
       - name: Keep the pictures and log
         if: always()
-        run: sudo rm -f "$RUNNER_TEMP"/result/{windows.img,*.sock} && sudo chmod -R a+r "$RUNNER_TEMP/result" || true
+        run: sudo find "$RUNNER_TEMP/result" \( -name windows.img -o -name layer.qcow2 -o -name "*.sock" \) -delete && sudo chmod -R a+r "$RUNNER_TEMP/result" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: test-result, path: '${{ runner.temp }}/result', retention-days: 7 }

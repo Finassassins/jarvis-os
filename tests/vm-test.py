@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Starts a practice Jarvis OS disk like the laptop would: from USB, Secure Boot on, encrypted, with a pretend Windows drive
 inside. Then checks it works, and that the Windows drive and the firmware's start-up list came through untouched.
-usage: vm-test.py DISK PASSWORD TRUST-KEY.crt OUT-FOLDER"""
+usage: vm-test.py DISK PASSWORD TRUST-KEY.crt OUT-FOLDER [by-hand]
+by-hand: a computer that has never seen Jarvis OS. The trust key is added on the blue screen and the log-in is made on the
+first-start screen, all with the keyboard, the way a person does it."""
 import base64, hashlib, json, os, pathlib, re, socket, subprocess, sys, time
 disk, password, key, out = sys.argv[1], sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4]); out.mkdir(parents=True, exist_ok=True)
+by_hand = sys.argv[5:] == ['by-hand']
+for old in out.iterdir():
+    if old.is_file() or old.is_socket(): old.unlink()
+# Everything is written to a throwaway layer, so each test starts from the same fresh disk.
+layer = out / 'layer.qcow2'; subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'raw', '-b', os.path.realpath(disk), layer], check=True)
 OVMF = pathlib.Path('/usr/share/OVMF')
 sha = lambda f: hashlib.file_digest(open(f, 'rb'), 'sha256').hexdigest()
 
@@ -15,7 +22,7 @@ with open(win, 'r+b') as f:
 win_before = sha(win)
 
 vars0, vars1 = out / 'vars-before.fd', out / 'vars.fd'
-subprocess.run(['virt-fw-vars', '-i', OVMF / 'OVMF_VARS_4M.ms.fd', '-o', vars0, '--add-mok', '5b0c5d1e-1d5a-4a7e-9b57-0a5f7c1f6a01', key, '--secure-boot'], check=True)
+subprocess.run(['virt-fw-vars', '-i', OVMF / 'OVMF_VARS_4M.ms.fd', '-o', vars0, *([] if by_hand else ['--add-mok', '5b0c5d1e-1d5a-4a7e-9b57-0a5f7c1f6a01', key]), '--secure-boot'], check=True)
 # Start the bare test computer once with no drives at all. Anything its own firmware changes by itself happens now, so that
 # whatever differs later can only have come from Jarvis OS.
 bare = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=kvm:tcg', '-m', '2048', '-display', 'none', '-nic', 'none', '-global', 'driver=cfi.pflash01,property=secure,value=on',
@@ -60,6 +67,25 @@ useradd -m -c "Test Person" tester; passwd -d tester; mkdir -p /etc/gdm
 printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=tester\nInitialSetupEnable=False\n' > /etc/gdm/custom.conf
 install -d -o tester -g tester /home/tester/.config; touch /home/tester/.config/gnome-initial-setup-done; chown tester:tester /home/tester/.config/*
 '''
+if by_hand:
+    USER = "echo 'JARVIS-CHECK note the drive was unlocked with the keyboard' > /dev/ttyS0"
+    CHECK = r'''
+say() { echo "JARVIS-CHECK $*" > /dev/ttyS0; }
+ok() { if eval "$2" >/dev/null 2>&1; then say "ok $1"; else say "FAIL $1"; fi; }
+until pgrep -f /usr/libexec/gnome-initial-setup >/dev/null; do sleep 2; done; sleep 12; say "note the first-start screen is up"
+ok "the home screen stays out of the way until there is a log-in" '! pgrep -f jarvis-os/home'
+until getent passwd 1000 >/dev/null; do sleep 2; done; say "note a log-in was made"
+for i in $(seq 60); do pgrep -u 1000 -f jarvis-os/home >/dev/null && break; sleep 3; done; sleep 15
+ok "Secure Boot is on" 'mokutil --sb-state | grep -q enabled'
+ok "the trust key added by hand is known" 'mokutil --list-enrolled | grep -qi "universal blue\|ublue"'
+ok "his log-in has the name he typed" 'getent passwd 1000 | cut -d: -f5 | grep -q "Test Person"'
+ok "his log-in has a password" 'passwd -S "$(id -nu 1000)" | grep -q " P "'
+ok "his log-in may change settings" 'id -nG "$(id -nu 1000)" | grep -qw wheel'
+ok "the home screen opened for him" 'pgrep -u 1000 -f jarvis-os/home'
+ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzite-portal"'
+ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p2)" = 11 ]'
+say finished; sleep 5; systemctl poweroff
+'''
 b64 = lambda s: base64.b64encode(s.encode()).decode()
 unit = lambda s, more: f'[Unit]\nDescription=Jarvis OS practice test\n{more}\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart=/usr/bin/bash -c "echo {b64(s)} | base64 -d | bash"\n'
 creds = {'systemd.extra-unit.jarvis-test-user.service': unit(USER, 'Before=gdm.service\nAfter=systemd-sysusers.service local-fs.target'), 'systemd.extra-unit.jarvis-test-check.service': unit(CHECK, 'After=gdm.service'),
@@ -71,7 +97,7 @@ for i, (k, v) in enumerate(creds.items()):
 kvm = os.access('/dev/kvm', os.W_OK); print('fast mode (KVM):', kvm, flush=True)
 q = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=' + ('kvm' if kvm else 'tcg'), '-cpu', 'host' if kvm else 'max', '-smp', '4', '-m', '6144', '-display', 'none', '-vga', 'none', '-device', 'virtio-vga,xres=1920,yres=1080',
     '-global', 'driver=cfi.pflash01,property=secure,value=on', '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.secboot.fd', '-drive', f'if=pflash,format=raw,unit=1,file={vars1}',
-    '-device', 'qemu-xhci', '-drive', f'if=none,id=usb,format=raw,file={disk},cache=unsafe', '-device', 'usb-storage,drive=usb,bootindex=1,removable=on',
+    '-device', 'qemu-xhci', '-drive', f'if=none,id=usb,format=qcow2,file={layer},cache=unsafe', '-device', 'usb-storage,drive=usb,bootindex=1,removable=on',
     '-drive', f'if=none,id=win,format=raw,file={win}', '-device', 'nvme,drive=win,serial=PRETENDWINDOWS', '-nic', 'user,model=virtio-net-pci',
     '-serial', f'unix:{out}/serial.sock,server=on,wait=off', '-qmp', f'unix:{out}/qmp.sock,server=on,wait=off', *smbios])
 
@@ -90,19 +116,37 @@ def ask(c, **a):
         if 'return' in m or 'error' in m: return m
 qf.readline(); ask('qmp_capabilities')
 picture = lambda n: ask('screendump', filename=str(out / f'{n}.png'), format='png')
+def press(*ks):
+    for k in ks: ask('send-key', keys=[{'type': 'qcode', 'data': x} for x in k.split('+')]); time.sleep(.6)
 KEYS = {' ': 'spc', '-': 'minus', '.': 'dot'}
-def type_it(s):
-    for c in s + '\n':
-        k = 'ret' if c == '\n' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
+def type_it(s, enter='\n'):
+    for c in s + enter:
+        k = 'ret' if c == '\n' else 'tab' if c == '\t' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
         ask('send-key', keys=ks); time.sleep(.15)
 
-log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 900
+# The blue key screen: wait for these words to appear, then press these keys.
+KEY_STEPS = [(r'any key to perform', ['down']), (r'Enroll key from disk', ['down', 'ret']), (r'JARVIS-EFI', ['ret']), (r'JARVIS-TRUST', ['down', 'ret']),
+             (r'View key 0', ['down', 'ret']), (r'Enroll the key', ['down', 'ret']), (r'Reboot', ['ret'])] if by_hand else []
+at, before_key, person = 0, 0, by_hand
+LOGIN = 'Practice-Kettle-42'
+log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1300 if by_hand else 900
 while q.poll() is None and time.time() - start < limit:
     try: log += ser.recv(65536).decode('utf8', 'replace')
     except BlockingIOError: time.sleep(.5)
+    plain = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', log)
+    if KEY_STEPS:
+        m = re.search(KEY_STEPS[0][0], plain[at:])
+        if m:
+            time.sleep(2); n = 8 - len(KEY_STEPS); picture(f'key-{n}'); print('key screen step', n, flush=True); at += m.end(); press(*KEY_STEPS.pop(0)[1]); before_key = log.count('GRUB version')
+        elif time.time() - start > 240: print('the key screen did not go as expected at:', KEY_STEPS[0][0]); break
+        if time.time() - shot > 10: shot = time.time(); picture(f'key-at-{int(shot - start):03d}s')
+        continue
+    if person and 'the first-start screen is up' in log:
+        person = False; picture('login-1'); type_it('Test Person', ''); time.sleep(4); picture('login-2'); press('alt+n'); time.sleep(4); picture('login-3')
+        type_it(LOGIN, '\t'); type_it(LOGIN, ''); time.sleep(3); picture('login-4'); press('alt+n'); time.sleep(6); picture('login-5'); press('ret'); time.sleep(5); picture('login-6')
     # Typed on the ordinary keyboard, at the ordinary password screen, until the drive opens (at most six goes).
     # Bazzite restarts itself once after the very first start, so each start gets its own password.
-    starts, opened = log.count('GRUB version'), log.count('unlocked with the keyboard')
+    starts, opened = log.count('GRUB version') - before_key, log.count('unlocked with the keyboard')
     if starts > seen: seen, typed = starts, time.time()
     if starts > opened and tries < 8 and time.time() - typed > 35: tries += 1; picture(f'1-password-{tries}'); type_it(password); typed = time.time(); print('password typed', flush=True)
     if time.time() - shot > 30: shot = time.time(); n = int((shot - start) // 30); picture(f'at-{n * 30:04d}s')
@@ -113,7 +157,7 @@ q.wait(); (out / 'serial.log').write_text(log)
 lines = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l).strip() for l in log.splitlines() if 'JARVIS-CHECK' in l]; bad = 0
 def result(good, what):
     global bad; print(('  ok   ' if good else '  FAIL ') + what); bad += not good
-print('\nJarvis OS start-up test')
+print('\nJarvis OS start-up test' + (', every step by hand on a computer that has never seen it' if by_hand else ''))
 result('JARVIS-CHECK finished' in log, 'started, unlocked and finished its own checks')
 for l in lines:
     t = l.split('JARVIS-CHECK ', 1)[1]
@@ -126,6 +170,6 @@ def firmware(f):
 a, b = firmware(vars0), firmware(vars1)
 named = [n for n in b if re.fullmatch(r'Boot[0-9A-F]{4}', n) and 'fedora' in bytes.fromhex(b[n]).decode('utf-16-le', 'ignore').lower()]
 result(not named, "nothing was added to the firmware's start-up list")
-result(all(a.get(n) == b.get(n) for n in ('PK', 'KEK', 'db', 'dbx')), 'the Secure Boot lists BitLocker watches did not change')
+result(all(a.get(n) is not None and a.get(n) == b.get(n) for n in ('PK', 'KEK', 'db', 'dbx')), 'the Secure Boot lists BitLocker watches did not change')
 print('  note firmware notes that are new or different: ' + (', '.join(sorted(n for n in set(a) | set(b) if a.get(n) != b.get(n))) or 'none'))
 sys.exit(1 if bad else 0)

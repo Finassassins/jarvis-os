@@ -53,6 +53,9 @@ systemctl disable uupd.timer   # no silent updates: the user says yes to each on
 say "Firewall: nothing gets in unless we ask for it"
 sed -i 's/^DefaultZone=.*/DefaultZone=jarvis/' /etc/firewalld/firewalld.conf
 
+say "First start: only WiFi, name and password (language, keyboard and time are already UK)"
+printf '[pages]\nskip=language;keyboard;timezone;privacy;goa;software;parental-controls;welcome\n' > /usr/share/gnome-initial-setup/vendor.conf
+
 say "Look and name"
 rm -f /etc/xdg/autostart/bazzite-announcement.desktop /etc/skel/.config/autostart/{bazzite-portal,steam}.desktop
 echo 'LANG=en_GB.UTF-8' > /etc/locale.conf

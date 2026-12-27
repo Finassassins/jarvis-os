@@ -8,15 +8,28 @@ NEVER = re.compile(r'ai drive|storage|time machine|nomad|backup', re.I)
 MOST_FILES, MOST_BYTES = 200, 1_500_000_000   # what makers put on a new drive: a few help files and an app
 
 def no(why): print(f'NOT NEW: {why}'); sys.exit(1)
-def blank(path):
-    """All zeros at the start, at the end and at 200 places between?"""
+def blank(path, start=0, end=None):
+    """All zeros? A stretch up to 1 GB is read completely. A longer one is read at both ends and at 2000 places between."""
     fd = os.open(path, os.O_RDONLY)
     try:
-        size = os.lseek(fd, 0, os.SEEK_END); spots = [(0, 8 << 20), (max(0, size - (2 << 20)), 2 << 20)] + [(size * i // 200 // 4096 * 4096, 65536) for i in range(200)]
-        for at, n in spots:
-            if any(os.pread(fd, n, at)): return False
-        return size > 0
+        size = os.lseek(fd, 0, os.SEEK_END); end = size if end is None else min(end, size); n = end - start
+        if size <= 0: return False
+        if n <= 0: return True
+        if n <= 1 << 30: spots = [(start + i, min(4 << 20, n - i)) for i in range(0, n, 4 << 20)]
+        else: spots = [(start, 8 << 20), (end - (2 << 20), 2 << 20)] + [(start + n * i // 2000 // 4096 * 4096, 65536) for i in range(2000)]
+        for at, k in spots:
+            got = os.pread(fd, min(k, end - at), at)
+            if not got or got.count(0) != len(got): return False
+        return True
     finally: os.close(fd)
+def outside(parts, gpt):
+    """The stretches of the drive that no section covers, leaving out the table itself."""
+    num = lambda f: int(open(f'/sys/block/{short}/{f}').read()); block, size = num('queue/logical_block_size'), num('size') * 512
+    table = 2 * block + 16384 if gpt else block; at, last, out = table, size - (block + 16384 if gpt else 0), []
+    for a, n in sorted((num(f'{p}/start') * 512, num(f'{p}/size') * 512) for p in parts):
+        if a > at: out.append((at, a))
+        at = max(at, a + n)
+    return out + ([(at, last)] if last > at else [])
 def probe(path):
     r = subprocess.run(['blkid', '-p', '-o', 'export', path], capture_output=True, text=True)
     if r.returncode not in (0, 2): no(f'{path} could not be read properly')
@@ -46,6 +59,8 @@ try:
         if table.returncode: no('its table of sections could not be read')
         for name in table.stdout.splitlines():
             if NEVER.search(name): no(f'it holds a section named "{name}"')
+        for a, b in outside(parts, whole['PTTYPE'] == 'gpt'):
+            if not blank(dev, a, b): no(f'there is data outside its sections, around {a / 1e6:.0f} MB in')
         for p in parts:
             path = f'/dev/{p}'; i = probe(path); t = i.get('TYPE', '')
             for name in (i.get('LABEL', ''), i.get('PART_ENTRY_NAME', '')):
