@@ -51,6 +51,7 @@ systemctl disable ModemManager.service || true
 
 say "Updates: refuse any copy of this project that hasn't been checked"
 P=/etc/containers/policy.json
+mkdir -p /usr/share/jarvis-os
 cp "$P" /usr/share/jarvis-os/policy-after-checking.json
 jq '.transports.docker["ghcr.io/finassassins"] = [{"type":"reject"}]' "$P" > /tmp/policy.json
 install -m 0644 /tmp/policy.json "$P"
