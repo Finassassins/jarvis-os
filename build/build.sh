@@ -34,6 +34,22 @@ rm -f /usr/lib/jarvis-os/electron/chrome-sandbox   # the kernel's own sandbox is
 cp -a /ctx/home-app/. /usr/lib/jarvis-os/home/
 cp -a /ctx/link /usr/lib/jarvis-os/link
 rm -rf /usr/lib/jarvis-os/home/test
+
+say "The voice and Vision: the engines only (each checked against its known fingerprint). The big model files are fetched later, if he asks"
+get() { curl -fsSL --retry 3 "$2" -o "/tmp/$1"; echo "$3  /tmp/$1" | sha256sum -c -; }
+V=/usr/lib/jarvis-os/voice; mkdir -p "$V/node_modules" /usr/lib/jarvis-os/llama /tmp/llama
+for p in "sherpa-onnx-node 0e843137db4beaf61519041dbb3e319055e1c5e6f89f89f47fe69f8f3a806c8a" "sherpa-onnx-linux-x64 12ea991d3532b9f0780071e52d706ff744b3badacd54600652ea667e9a98c7ab"; do   # Apache 2.0
+  read -r n h <<<"$p"; get "$n.tgz" "https://registry.npmjs.org/$n/-/$n-2.0.4.tgz" "$h"
+  mkdir -p "$V/node_modules/$n"; tar -xzf "/tmp/$n.tgz" -C "$V/node_modules/$n" --strip-components=1 --no-same-owner
+done
+get vad.onnx https://huggingface.co/csukuangfj/vad/resolve/fba88cd2e921609e7675c3aaf51e0b9b295da4bc/silero_vad_v5.onnx 6b99cbfd39246b6706f98ec13c7c50c6b299181f2474fa05cbc8046acc274396   # Silero, MIT
+install -m 0644 /tmp/vad.onnx "$V/vad.onnx"
+get llama.tgz https://github.com/ggml-org/llama.cpp/releases/download/b9840/llama-b9840-bin-ubuntu-vulkan-x64.tar.gz bc0cf53f6728f865465ca16b65e9a3cb38a9500fe9427519212177c17254e2ec   # MIT
+tar -xzf /tmp/llama.tgz -C /tmp/llama --strip-components=1 --no-same-owner
+cp -a /tmp/llama/llama-server /tmp/llama/LICENSE /tmp/llama/lib*.so* /usr/lib/jarvis-os/llama/
+rm -f /usr/lib/jarvis-os/llama/libggml-rpc.so* /usr/lib/jarvis-os/llama/lib*-{perplexity,quantize,bench,completion}-impl.so*
+chmod -R u=rwX,go=rX "$V" /usr/lib/jarvis-os/llama
+
 find /usr/lib/jarvis-os -type d -exec chmod 0755 {} +
 find /usr/lib/jarvis-os/home /usr/lib/jarvis-os/link -type f -exec chmod 0644 {} +
 

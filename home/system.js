@@ -53,7 +53,7 @@ const LINK = process.env.JARVIS_LINK_DIR || path.join(__dirname, '..', 'link'); 
 const ACTIONS = {
   steam: () => start('steam'), web: () => start('xdg-open', ['https://www.google.com']), files: () => start('nautilus', ['--new-window']), settings: () => start('gnome-control-center'),
   // Tiles that live on the Mac open its laptop app at the right tool.
-  ...Object.fromEntries(['mac', 'pictures', '3d', 'library', 'maps', 'trading', 'ultron'].map((t) => [t, () => (linkApp() ? start(process.execPath, ['--password-store=basic', LINK, `--open=${t}`]) : Promise.resolve(false))])),
+  ...Object.fromEntries(['mac', 'pictures', '3d', 'library', 'maps', 'trading', 'ultron'].map((t) => [t, () => (linkApp() ? start(process.execPath, [LINK, `--open=${t}`]) : Promise.resolve(false))])),
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
   sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
   check: () => updater('check'), install: () => updater('install'),

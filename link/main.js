@@ -1,9 +1,10 @@
 // Opens the laptop app that the Mac sent (see home/maclink.js) and goes straight to the tool he pressed.
-// That app keeps a control key of its own when it can lock it away, and with that key the Mac stops asking. Here it's never given
-// a way to, so every time he takes control of the Mac from Jarvis OS, his phone asks for Face ID.
-const { app } = require('electron'), path = require('path'), fs = require('fs'), os = require('os');
+// That app has a control key of its own, so the Mac can say yes once and remember it (his choice, 27 Dec 2026). Here it only gets one while
+// this drive is encrypted: then the key sits in his own locked key safe, on a drive that needs his password. On a drive that isn't
+// encrypted there's no key at all, and his phone asks for Face ID every time.
+const { app } = require('electron'), path = require('path'), fs = require('fs'), os = require('os'), { encrypted } = require('./encrypted');
 const home = os.homedir(), dir = path.join(home, '.local/share/jarvis-laptop/app'), wanted = (l) => (l.find((a) => /^--open=[a-z0-9]{1,10}$/.test(a)) || '').slice(7);
-app.commandLine.appendSwitch('password-store', 'basic');
+if (!encrypted()) app.commandLine.appendSwitch('password-store', 'basic');
 app.setName('JARVIS'); app.setPath('userData', path.join(home, '.config/JARVIS'));
 app.setVersion(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version);
 // What each tile opens. These go the same way as the app's own buttons, so they can do nothing a click couldn't.

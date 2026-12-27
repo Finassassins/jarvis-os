@@ -6,6 +6,8 @@ echo "Jarvis OS image check"
 ok "home screen" '[ -f /usr/lib/jarvis-os/home/main.js ] && [ -f /usr/lib/jarvis-os/link/main.js ] && [ -x /usr/lib/jarvis-os/electron/electron ]'
 ok "home screen opens at log-in" '[ -f /etc/xdg/autostart/os.jarvis.Home.desktop ]'
 ok "Electron has every library it needs" '! ldd /usr/lib/jarvis-os/electron/electron | grep -q "not found"'
+ok "voice engine" 'cd /tmp && ELECTRON_RUN_AS_NODE=1 /usr/lib/jarvis-os/electron/electron -e "require(\"/usr/lib/jarvis-os/voice/node_modules/sherpa-onnx-node\");require(\"/usr/lib/jarvis-os/home/ears.js\")" && command -v espeak-ng wpctl gdbus setpriv findmnt'
+ok "Vision engine" 'LD_LIBRARY_PATH=/usr/lib/jarvis-os/llama /usr/lib/jarvis-os/llama/llama-server --version && ! ldd /usr/lib/jarvis-os/llama/{llama-server,libggml-vulkan.so} | grep "not found"'
 ok "web browser" 'rpm -q firefox && [ -f /usr/share/applications/org.mozilla.firefox.desktop ] && grep -q "^x-scheme-handler/https=org.mozilla.firefox.desktop" /etc/xdg/mimeapps.list && jq -e . /etc/firefox/policies/policies.json && command -v ptyxis'
 ok "Steam" 'rpm -q steam steam-devices'
 ok "ASUS tools" 'rpm -q asusctl && [ -f /usr/lib/systemd/system/asusd.service ]'

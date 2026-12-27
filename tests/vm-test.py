@@ -62,9 +62,8 @@ as_him() { shell systemd-run --user --wait --quiet "$@"; }
 D=/home/tester/.local/share/jarvis-laptop/app; install -d -o tester -g tester /home/tester/.local /home/tester/.local/share /home/tester/.local/share/jarvis-laptop "$D"
 echo '{"name":"x","version":"9.9.9","main":"main.js"}' > "$D/package.json"
 echo 'const {app,safeStorage:s}=require("electron");app.whenReady().then(()=>{require("fs").writeFileSync(app.getPath("userData")+"/said",[app.getVersion(),app.getName(),s.isEncryptionAvailable(),process.argv.slice(-1)].join(" "));app.exit(0)})' > "$D/main.js"
-as_him timeout 40 /usr/lib/jarvis-os/electron/electron --password-store=basic /usr/lib/jarvis-os/link --open=mac
-say "note the Mac app said: $(cat /home/tester/.config/JARVIS/said)"
-ok "the Mac app opens at the right tool, and can't keep a key that skips Face ID" '[ "$(cat /home/tester/.config/JARVIS/said)" = "9.9.9 JARVIS false --open=mac" ]'
+E=/usr/lib/jarvis-os/electron/electron
+ok "it can tell the drive is encrypted, so the Mac may be remembered" '[ "$(shell env ELECTRON_RUN_AS_NODE=1 $E -p "require(\"/usr/lib/jarvis-os/link/encrypted.js\").encrypted()")" = true ]'
 as_him /usr/libexec/jarvis-os/set-up-claude fetch-only
 ok "Claude is fetched from Anthropic" 'shell /home/tester/.local/bin/claude --version'
 ok "and knows nobody is signed in" '! shell /home/tester/.local/bin/claude auth status'
@@ -72,6 +71,31 @@ shell systemd-run --user --quiet ptyxis --new-window -- /usr/libexec/jarvis-os/s
 for i in $(seq 40); do pgrep -u tester -f firefox >/dev/null && break; sleep 2; done; sleep 25
 ok "pressing sign in opens the web browser" 'pgrep -u tester -f firefox'
 say "note picture 3-sign-in"; sleep 5
+pkill -u tester firefox; pkill -u tester ptyxis; pkill -u tester -f jarvis-os/home; sleep 3
+# The voice, with a pretend microphone and speaker. The question is asked aloud with the internet switched off, and his answer is listened to.
+as_node() { shell env ELECTRON_RUN_AS_NODE=1 JARVIS_VOICE_LIB=/usr/lib/jarvis-os/voice $E -e "$1"; }
+t=$(date +%s); as_node 'const p=require("/usr/lib/jarvis-os/home/parts.js");p.get("voice").then(()=>p.get("vision")).catch(e=>{console.error(e);process.exit(1)})' 2>/dev/ttyS0
+ok "the voice and Vision files arrive and match their fingerprints" 'as_node "const p=require(\"/usr/lib/jarvis-os/home/parts.js\");process.exit(p.have(\"voice\")&&p.have(\"vision\")?0:1)"'
+say "note fetched in $(( $(date +%s) - t )) seconds"
+S='const s=require("/usr/lib/jarvis-os/voice/node_modules/sherpa-onnx-node"),fs=require("fs"),M=process.env.HOME+"/.local/share/jarvis-os/models/",{sounds}=require("/usr/lib/jarvis-os/home/mouth.js");'
+export HOME=/home/tester
+as_node "$S"'const t=new s.OfflineTts({model:{kokoro:{model:M+"kokoro/model.onnx",voices:M+"kokoro/voices.bin",tokens:M+"kokoro/tokens.txt",lexicon:""},numThreads:4,provider:"cpu"},maxNumSentences:1});const ok=new Set([...fs.readFileSync(M+"kokoro/tokens.txt","utf8")]);for(const [f,q] of [["a","Hey Vision, what is twelve times nine?"],["b","Jarvis, how are you this evening?"]]){const a=t.generate({text:"",enableExternalBuffer:false,generationConfig:{sid:27,speed:1,phonemeCodepoints:[[...sounds(q)].filter(c=>ok.has(c)).map(c=>c.codePointAt(0))]}});s.writeWave("/home/tester/"+f+".wav",{samples:a.samples,sampleRate:a.sampleRate})}'
+shell pactl load-module module-null-sink sink_name=ears sink_properties=device.description=ears; shell pactl load-module module-remap-source master=ears.monitor source_name=mic; shell pactl load-module module-null-sink sink_name=loud
+shell pactl set-default-source mic; shell pactl set-default-sink loud
+nmcli networking off; sleep 2; ok "the internet is off" '! curl -sm 5 https://www.google.com'
+install -d -o tester -g tester /home/tester/.config/jarvis-os; echo '{"on":true}' > /home/tester/.config/jarvis-os/voice.json; chown tester: /home/tester/.config/jarvis-os/voice.json
+shell systemd-run --user --quiet /usr/libexec/jarvis-os/home; for i in $(seq 60); do pgrep -u tester -f mouth.js >/dev/null && break; sleep 1; done; sleep 20
+ok "the voice is on" 'pgrep -u tester -f jarvis-os/home/ears.js && pgrep -u tester -f jarvis-os/home/mouth.js'
+ok "the microphone is in use" 'shell pactl list short source-outputs | grep -q .'
+hear() { shell timeout "$2" pw-record --target loud.monitor --rate 16000 --channels 1 /home/tester/said.wav & sleep 1; shell pw-play --target ears "/home/tester/$1.wav"; wait $!
+  as_node "$S"'const e=M+"ears/",r=new s.OfflineRecognizer({featConfig:{sampleRate:16000,featureDim:80},modelConfig:{transducer:{encoder:e+"encoder.int8.onnx",decoder:e+"decoder.int8.onnx",joiner:e+"joiner.int8.onnx"},tokens:e+"tokens.txt",numThreads:4,provider:"cpu",modelType:"nemo_transducer"}}),w=s.readWave("/home/tester/said.wav",false),q=r.createStream();q.acceptWaveform({sampleRate:w.sampleRate,samples:w.samples});r.decode(q);console.log(r.getResult(q).text)' 2>/dev/null; }
+a=$(hear a 75); say "note asked aloud, offline: Hey Vision, what is twelve times nine?"; say "note Vision said aloud: $a"; say "note picture 4-vision"
+ok "Vision heard, worked it out and answered aloud with no internet" 'grep -qiE "108|hundred and eight|one oh eight" <<<"$a"'
+a=$(hear b 20); say "note Jarvis, not signed in and offline, said aloud: $a"; ok "Jarvis answers to his name and says what is wrong" 'grep -qiE "sign|internet" <<<"$a"'
+shell loginctl lock-session "$(loginctl --no-legend list-sessions | awk '$3=="tester"&&/seat0/{print $1;exit}')"; sleep 6
+ok "locked: he stops listening" '! pgrep -u tester -f jarvis-os/home/ears.js && ! shell pactl list short source-outputs | grep -q .'
+pkill -u tester -f jarvis-os/home; sleep 2; ok "nothing of Vision is left running" '! pgrep llama-server'
+nmcli networking on; rm -rf /home/tester/.local/share/jarvis-os/models /home/tester/*.wav
 bad=$(systemctl --failed --no-legend --plain | awk '{print $1}' | tr '\n' ' '); say "note services that failed: ${bad:-none}"
 say "note start-up time: $(systemd-analyze 2>/dev/null | head -1)"
 say finished; sleep 5; systemctl poweroff
@@ -99,6 +123,13 @@ ok "his log-in may change settings" 'id -nG "$(id -nu 1000)" | grep -qw wheel'
 ok "the home screen opened for him" 'pgrep -u 1000 -f jarvis-os/home'
 ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzite-portal"'
 ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p2)" = 11 ]'
+# The Mac is only remembered if his key can be locked away: with the password he logs in with, on this encrypted drive.
+him=$(id -nu 1000); H=$(getent passwd 1000 | cut -d: -f6); D=$H/.local/share/jarvis-laptop/app; runuser -u "$him" -- mkdir -p "$D"
+echo '{"name":"x","version":"9.9.9","main":"main.js"}' > "$D/package.json"
+echo 'const {app,safeStorage:s}=require("electron");app.whenReady().then(()=>{const f=app.getPath("userData")+"/said",on=s.isEncryptionAvailable();let b="";try{b=s.decryptString(s.encryptString("hello"))}catch(e){b=String(e)}require("fs").writeFileSync(f,[app.getVersion(),app.getName(),on,s.getSelectedStorageBackend(),b,process.argv.slice(-1)].join(" "));app.exit(0)})' > "$D/main.js"
+runuser -u "$him" -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus systemd-run --user --wait --quiet timeout 60 /usr/lib/jarvis-os/electron/electron /usr/lib/jarvis-os/link --open=mac
+say "note the Mac app said: $(cat "$H/.config/JARVIS/said")"
+ok "the Mac app opens at the right tool, and can lock its key away" 'grep -q "^9.9.9 JARVIS true gnome_libsecret hello --open=mac$" "$H/.config/JARVIS/said"'
 say finished; sleep 5; systemctl poweroff
 '''
 if updating:
@@ -153,7 +184,7 @@ for i, (k, v) in enumerate(creds.items()):
     f = out / f'cred{i}'; f.write_text(f'io.systemd.credential.binary:{k}={b64(v)}'); smbios += ['-smbios', f'type=11,path={f}']
 
 kvm = os.access('/dev/kvm', os.W_OK); print('fast mode (KVM):', kvm, flush=True)
-q = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=' + ('kvm' if kvm else 'tcg'), '-cpu', 'host' if kvm else 'max', '-smp', '4', '-m', '6144', '-display', 'none', '-vga', 'none', '-device', 'virtio-vga,xres=1920,yres=1080',
+q = subprocess.Popen(['qemu-system-x86_64', '-M', 'q35,smm=on,accel=' + ('kvm' if kvm else 'tcg'), '-cpu', 'host' if kvm else 'max', '-smp', '4', '-m', '6144' if by_hand or updating else '10240', '-display', 'none', '-vga', 'none', '-device', 'virtio-vga,xres=1920,yres=1080',
     '-global', 'driver=cfi.pflash01,property=secure,value=on', '-drive', f'if=pflash,format=raw,unit=0,readonly=on,file={OVMF}/OVMF_CODE_4M.secboot.fd', '-drive', f'if=pflash,format=raw,unit=1,file={vars1}',
     '-device', 'qemu-xhci', '-drive', f'if=none,id=usb,format=qcow2,file={layer},cache=unsafe', '-device', 'usb-storage,drive=usb,bootindex=1,removable=on',
     '-drive', f'if=none,id=win,format=raw,file={win}', '-device', 'nvme,drive=win,serial=PRETENDWINDOWS', '-nic', 'user,model=virtio-net-pci',
@@ -188,7 +219,7 @@ def type_it(s, enter='\n'):
 KEY_STEPS = [['down'], ['down', 'ret'], ['ret'], ['down', 'ret'], ['down', 'ret'], ['down', 'ret'], ['ret']] if by_hand else []
 before_key, person = 0, by_hand
 LOGIN = 'Practice-Kettle-42'
-log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 2600 if updating else 900
+log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 2600 if updating else 2000
 while q.poll() is None and time.time() - start < limit:
     time.sleep(.5); log = (out / 'serial.log').read_text(errors='replace')   # a file, because a socket nobody is reading can stop for good
     if KEY_STEPS:
