@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, session, Notification } = require('electron');
-const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts');
+const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup');
 app.setName('jarvis-home');
 const PICTURE = process.env.JARVIS_HOME_PICTURE || '';   // used by the tests: save a picture of the screen, then close
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -7,7 +7,8 @@ let win = null; const tell = (ch, v) => { if (win && !win.isDestroyed()) win.web
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 app.whenReady().then(() => {
   // The microphone, for the home screen only, and only while the voice is on. Never the camera, and nothing else.
-  const micOnly = (w, p, d) => p === 'media' && !!win && w === win.webContents && talk.mic && (d.mediaTypes ? d.mediaTypes.length > 0 && d.mediaTypes.every((t) => t === 'audio') : d.mediaType === 'audio');
+  let micUntil = 0;   // the check-up's microphone test, a few seconds at a time
+  const micOnly = (w, p, d) => p === 'media' && !!win && w === win.webContents && (talk.mic || Date.now() < micUntil) && (d.mediaTypes ? d.mediaTypes.length > 0 && d.mediaTypes.every((t) => t === 'audio') : d.mediaType === 'audio');
   session.defaultSession.setPermissionRequestHandler((w, p, ok, d) => ok(micOnly(w, p, d || {}))); session.defaultSession.setPermissionCheckHandler((w, p, o, d) => micOnly(w, p, d || {}));
   win = new BrowserWindow({ width: 1440, height: 900, fullscreen: !PICTURE, frame: false, backgroundColor: '#090D12', title: 'Jarvis', autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
@@ -19,6 +20,8 @@ app.whenReady().then(() => {
   const quiet = () => { brain.stop(); vision.stop(); }; talk = new Talk({ on: (m) => tell('voice', m), stop: quiet });
   const mine = (e) => e.senderFrame === win.webContents.mainFrame;
   ipcMain.handle('assistants', (e) => (mine(e) ? list.map(({ id, name, color, tier, where }) => ({ id, name, color, tier, where })) : []));
+  ipcMain.handle('check', (e, id) => (mine(e) ? checkup.one(String(id)) : null)); ipcMain.handle('check-light', (e) => (mine(e) ? checkup.light() : false)); ipcMain.handle('check-keep', (e, all) => (mine(e) ? checkup.keep(all) : null)); ipcMain.handle('check-last', (e) => (mine(e) ? { auto: checkup.AUTO, hand: checkup.HAND, last: checkup.last() } : null));
+  ipcMain.handle('check-mic', (e) => { if (mine(e)) micUntil = Date.now() + 8000; });
   let getting = null;   // fetching Vision's model
   ipcMain.handle('status', async (e) => (mine(e) ? { ...await sys.status(), voice: talk.view(), vision: { ready: vision.ready(), getting, bytes: parts.total('vision') } } : null));
   ipcMain.handle('voice', (e, on) => { if (mine(e)) talk.turnOn(on === true); }); ipcMain.on('sound', (e, x) => { if (mine(e)) talk.hear(x); }); ipcMain.on('played', (e, t) => { if (mine(e)) talk.played(t); }); ipcMain.on('tell', (e, t) => { if (mine(e)) talk.tell(t); });

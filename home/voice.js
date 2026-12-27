@@ -22,6 +22,14 @@ window.jarvisVoice = (() => {
     if (!meter) { const d = new Float32Array(512); meter = setInterval(() => { tail.getFloatTimeDomainData(d); V.loud(Math.sqrt(d.reduce((a, v) => a + v * v, 0) / 512) + 0.001); }, 70); }
   };
   V.hush = () => { const l = [...playing]; playing.clear(); for (const s of l) { try { s.stop(); } catch {} } at = 0; clearInterval(meter); meter = null; V.loud(0); };
+  /** The check-up: listens for three seconds, plays it back, and says how loud it was. */
+  V.tryMic = async (ms = 3000) => {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }), c = new AudioContext({ sampleRate: 16000 }), got = [];
+    try { await c.audioWorklet.addModule('mic.js'); const n = new AudioWorkletNode(c, 'mic', { numberOfOutputs: 0 }); n.port.onmessage = (e) => got.push(e.data); c.createMediaStreamSource(s).connect(n); await new Promise((r) => setTimeout(r, ms)); } finally { for (const t of s.getTracks()) t.stop(); c.close(); }
+    const all = new Float32Array(got.length * 1600); got.forEach((x, i) => all.set(x, i * 1600)); return { sound: all, loud: got.length ? Math.max(...got.map((x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length))) : 0 };
+  };
+  /** Four notes, left then right then both. */
+  V.tune = () => { const c = speaker(); [[523, -1], [659, 1], [784, 0], [1047, 0]].forEach(([hz, side], i) => { const o = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(), t = c.currentTime + i * 0.45; o.frequency.value = hz; p.pan.value = side; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42); o.connect(g).connect(p).connect(c.destination); o.start(t); o.stop(t + 0.43); }); };
   V.ring = () => { for (let i = 0; i < 3; i++) { beep(880, i * 0.6, 0.25, 0.2); beep(1175, i * 0.6 + 0.2, 0.3, 0.2); } };
   return V;
 })();

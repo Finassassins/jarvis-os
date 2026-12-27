@@ -22,7 +22,7 @@
   for (const a of team) { const p = document.createElement('button'); p.className = 'pill'; p.dataset.id = a.id; p.textContent = a.name; p.onclick = () => { if (busy) return; now = a; who(); lines(); $('box').focus(); }; $('team').append(p); }
   // ---- chat
   const lines = () => { $('lines').replaceChildren(...(chats[now.id] = chats[now.id] || [])); $('lines').scrollTop = 1e9; }, add = (c, t) => { const l = mk('line ' + c, t); (chats[now.id] = chats[now.id] || []).push(l); $('lines').append(l); $('lines').scrollTop = 1e9; return l; };
-  const chat = (on) => { $('chat').hidden = !on; $('tiles').hidden = on; if (on) lines(); };
+  const chat = (on) => { $('chat').hidden = !on; $('tiles').hidden = on; $('checkup').hidden = true; if (on) lines(); };
   async function send(t, aloud) { chat(true); add('me', t); const no = why(now); if (now.where === 'mac' || (now.where === 'local' && no) || (aloud && no)) { const w = `${now.name}: ${no}`; add('oops', w); if (aloud) os.tell(now.where === 'claude' && st && st.net === 'off' ? 'There’s no internet just now. Say, hey Vision, and he can help without it.' : no); return; } busy = true; reply = null; who(); if (!await os.say(now.id, t)) { busy = false; who(); if (!$('lines').lastElementChild.classList.contains('oops')) add('oops', "That didn't go through."); if (aloud) os.tell('That didn’t go through.'); } }
   $('ask').onsubmit = (e) => { e.preventDefault(); if (busy) return os.stop(); const t = $('box').value.trim(); if (!t) return; $('box').value = ''; send(t, false); };
   os.onChat((m) => { if (m.t === 'words') { if (!reply) reply = add('', ''); reply.textContent += m.text; $('lines').scrollTop = 1e9; } else { if (m.t === 'error') { add('oops', m.text); needSign = !!m.sign; } else needSign = false; busy = false; reply = null; who(); } });
@@ -66,6 +66,7 @@
   });
   let waiting = null; os.onChat((m) => { if (m.t !== 'words' && waiting) { const f = waiting; waiting = null; setTimeout(f, 0); } });
   V.loud = (v) => { $('corebox').classList.toggle('live', v > 0); document.documentElement.style.setProperty('--loud', (1 + Math.min(0.35, v * 1.6)).toFixed(3)); };
+  const check = window.jarvisCheckup({ os, voice: window.jarvisVoice, open: (on) => { $('checkup').hidden = !on; $('tiles').hidden = on; $('chat').hidden = true; } }); $('c-check').onclick = check.open; $('check-close').onclick = check.close; $('check-again').onclick = check.again;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('chat').hidden && !$('sure').open) chat(false); });
   who(); clock(); setInterval(clock, 5000); await look(); if (st) { vs = { state: st.voice.state }; V.state(vs.state); paintVoice(); } setInterval(look, 15000); $('box').focus();
 })();

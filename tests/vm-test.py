@@ -71,6 +71,11 @@ shell systemd-run --user --quiet ptyxis --new-window -- /usr/libexec/jarvis-os/s
 for i in $(seq 40); do pgrep -u tester -f firefox >/dev/null && break; sleep 2; done; sleep 25
 ok "pressing sign in opens the web browser" 'pgrep -u tester -f firefox'
 say "note picture 3-sign-in"; sleep 5
+# The check-up, as his log-in would run it. There's no Nvidia card, Wi-Fi, battery or Bluetooth here, so those have to say so.
+CK=$(shell env ELECTRON_RUN_AS_NODE=1 $E -e 'const k=require("/usr/lib/jarvis-os/home/checkup.js");(async()=>{for(const i of k.AUTO){const x=await k.one(i);console.log(i+"="+x.ok+" "+x.text)}})()' 2>&1); while read -r l; do say "note check-up: $l"; done <<<"$CK"
+for w in 'windows=true' 'drive=true' 'secure=true' 'internet=true' 'speed=\(true\|false\) .*MB a second' 'graphics=false' 'wifi=false' 'bluetooth=false' 'charge=null'; do ok "check-up says $w" 'grep -q "^$w" <<<"$CK"'; done
+ok "check-up leaves no test file behind" '[ ! -e /home/tester/.local/share/jarvis-os/speed-test ]'
+blockdev --setrw /dev/nvme0n1p2; ok "check-up notices if a part of the Windows drive is not locked" 'shell env ELECTRON_RUN_AS_NODE=1 $E -e "require(\"/usr/lib/jarvis-os/home/checkup.js\").one(\"windows\").then(x=>process.exit(x.ok===false?0:1))"'; blockdev --setro /dev/nvme0n1p2
 pkill -u tester firefox; pkill -u tester ptyxis; pkill -u tester -f jarvis-os/home; sleep 3
 # The voice, with a pretend microphone and speaker. The question is asked aloud with the internet switched off, and his answer is listened to.
 as_node() { shell env ELECTRON_RUN_AS_NODE=1 JARVIS_VOICE_LIB=/usr/lib/jarvis-os/voice $E -e "$1"; }

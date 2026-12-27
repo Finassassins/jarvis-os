@@ -57,6 +57,7 @@ const ACTIONS = {
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
   sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
   check: () => updater('check'), install: () => updater('install'),
+  sleep: () => start('systemctl', ['suspend']),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),
 };
 /** The router can give the Mac a new address. If it stops answering, look again on the same home network, at most every ten minutes.

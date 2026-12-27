@@ -2,12 +2,13 @@
 # Puts Jarvis OS onto a drive or a practice disk image. Runs inside the Jarvis OS container.
 #   make-disk.sh --image /out/disk.img --size 24G [--no-encryption]     a practice disk (password read from standard input)
 #   make-disk.sh --drive /dev/sdX --serial SERIAL --bytes SIZE          a real USB drive: asks, and the user types the password
+#        --used-drive UUID  the one used Mac drive its owner was shown (name and size) and said yes to; UUID is its Mac section's own
 #        --emulator-drive   the same, for a USB drive that an emulator is showing as a virtual one (only works inside an emulator)
 # The container needs --privileged --pid=host --ipc=host and the host's /dev and /run/udev, or opening the encrypted drive waits forever.
 # The encryption key is made fresh on the drive itself every time. It is never copied from anywhere.
 set -euo pipefail
-image='' drive='' size=24G serial='' bytes='' virtual=0 encrypt=1 src=${JARVIS_SOURCE:-}
-while [ $# -gt 0 ]; do case $1 in --image) image=$2; shift 2;; --drive) drive=$2; shift 2;; --size) size=$2; shift 2;; --serial) serial=$2; shift 2;; --bytes) bytes=$2; shift 2;; --emulator-drive) virtual=1; shift;; --no-encryption) encrypt=0; shift;; *) echo "unknown: $1"; exit 2;; esac; done
+image='' drive='' size=24G serial='' bytes='' used='' virtual=0 encrypt=1 src=${JARVIS_SOURCE:-}
+while [ $# -gt 0 ]; do case $1 in --image) image=$2; shift 2;; --drive) drive=$2; shift 2;; --size) size=$2; shift 2;; --serial) serial=$2; shift 2;; --bytes) bytes=$2; shift 2;; --used-drive) used=${2:?}; shift 2;; --emulator-drive) virtual=1; shift;; --no-encryption) encrypt=0; shift;; *) echo "unknown: $1"; exit 2;; esac; done
 stop() { echo "STOPPED: $*" >&2; exit 1; }
 trap 'echo "STOPPED at line $LINENO: $BASH_COMMAND" >&2' ERR
 loops=(); cleanup() { set +e; umount -R /target 2>/dev/null; [ $encrypt = 1 ] && cryptsetup close jarvis-new 2>/dev/null; for l in "${loops[@]}"; do losetup -d "$l"; done; }; trap cleanup EXIT
@@ -26,11 +27,14 @@ if [ -n "$drive" ]; then
   [ -n "$serial" ] && [ "$real" = "$serial" ] || stop "the serial number doesn't match (this drive says '$real')"
   [ -n "$bytes" ] && [ "$size_now" = "$bytes" ] || stop "the size doesn't match (this drive has $size_now bytes)"
   python3 -c 'import os,sys; os.close(os.open(sys.argv[1], os.O_RDWR | os.O_EXCL))' "$drive" 2>/dev/null || stop "$drive is in use"
-  python3 "$(dirname "$0")/look-at-drive.py" "$drive" || stop "$drive doesn't look like a new drive"
+  if [ -n "$used" ]; then
+    [[ $used =~ ^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$ ]] || stop "that isn't a section's UUID"
+    python3 "$(dirname "$0")/look-at-drive.py" "$drive" --agreed "$used" || stop "$drive isn't the used drive that was agreed"; say_so="WIPE $real AND ITS FILES"
+  else python3 "$(dirname "$0")/look-at-drive.py" "$drive" || stop "$drive doesn't look like a new drive"; say_so="WIPE $real"; fi
   lsblk -lno MOUNTPOINTS "$drive" | grep -q '[^[:space:]]' && stop "$drive is in use"
   before=$(identity)
   lsblk -o NAME,SIZE,MODEL,SERIAL,LABEL "$drive"; echo
-  read -rp "EVERYTHING on this drive will be wiped. Type WIPE $real to go ahead: " a; [ "$a" = "WIPE $real" ] || stop "not confirmed, nothing was changed"
+  read -rp "EVERYTHING on this drive will be wiped. Type $say_so to go ahead: " a; [ "$a" = "$say_so" ] || stop "not confirmed, nothing was changed"
   [ "$(identity)" = "$before" ] || stop "the drives changed while you were answering, nothing was changed"
   disk=$drive
 else

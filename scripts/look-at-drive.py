@@ -1,13 +1,31 @@
 #!/usr/bin/env python3
 """Is this drive new? Reads the drive itself, never the computer's notes about it, because inside a container those can be blank
 and make a full drive look empty. Anything it can't read or doesn't recognise counts as NOT new.
-usage: look-at-drive.py /dev/sdX   (ends with 0 only if the drive is blank, or formatted and nearly empty like a new one)"""
+usage: look-at-drive.py /dev/sdX   (ends with 0 only if the drive is blank, or formatted and nearly empty like a new one)
+       look-at-drive.py /dev/sdX --agreed SECTION-UUID   one used Mac drive that its owner has been shown and has said yes to. It has to be
+       1 TB or smaller, with one Mac section that has exactly this UUID and fills the drive, and no other name that is always refused."""
 import os, re, subprocess, sys, tempfile
 dev = os.path.realpath(sys.argv[1]); short = os.path.basename(dev)
 NEVER = re.compile(r'ai drive|storage|time machine|nomad|library|backup', re.I)
 MOST_FILES, MOST_BYTES = 200, 1_500_000_000   # what makers put on a new drive: a few help files and an app
 
 def no(why): print(f'NOT NEW: {why}'); sys.exit(1)
+def agreed(uuid):
+    if whole.get('PTTYPE') != 'gpt' or whole.get('TYPE'): no('it is not laid out like the drive that was agreed')
+    size = int(open(f'/sys/block/{short}/size').read()) * 512
+    if size > 1_100_000_000_000: no(f'it is {size / 1e12:.1f} TB, bigger than the drive that was agreed')
+    table = subprocess.run(['partx', '-g', '-o', 'NAME', dev], capture_output=True, text=True); names = table.stdout.splitlines()
+    if table.returncode or not parts: no('its table of sections could not be read')
+    found = None
+    for p in parts:
+        i = probe(f'/dev/{p}'); names += [i.get('LABEL', ''), i.get('PART_ENTRY_NAME', '')]
+        if i.get('PART_ENTRY_UUID', '').lower() == uuid.lower(): found = (p, i.get('TYPE', ''), int(open(f'/sys/block/{short}/{p}/size').read()) * 512)
+    for n in names:
+        if NEVER.search(n) and n.strip().lower() != 'ai drive': no(f'it holds a section named "{n}"')
+    if not found: no('it does not hold the section that was agreed')
+    if found[1] != 'apfs': no(f'the agreed section is {found[1] or "not recognised"}, not a Mac one')
+    if found[2] < size * 0.9: no('the agreed section does not fill the drive, so there may be something else on it')
+    print(f'{dev}: the used Mac drive that was agreed ({size / 1e9:.0f} GB). Everything on it will be lost.')
 def blank(path, start=0, end=None):
     """All zeros? A stretch up to 1 GB is read completely. A longer one is read at both ends and at 2000 places between."""
     fd = os.open(path, os.O_RDONLY)
@@ -53,6 +71,7 @@ try:
         if NEVER.search(whole.get(k, '')): no(f'it is named "{whole[k]}"')
     parts = sorted(e.name for e in os.scandir(f'/sys/block/{short}') if os.path.exists(f'{e.path}/partition'))
     kind = whole.get('TYPE', '')
+    if sys.argv[2:3] == ['--agreed']: agreed(sys.argv[3]); sys.exit(0)
     if whole.get('PTTYPE') and not kind:
         if not parts: no('it has a table of sections, but the sections cannot be seen')
         table = subprocess.run(['partx', '-g', '-o', 'NAME', dev], capture_output=True, text=True)   # names straight from the drive's own table

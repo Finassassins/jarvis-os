@@ -44,4 +44,28 @@ if mount -t vfat "${L}p1" "$t/m" 2>/dev/null; then
   drive 400M "$one"; mkfs.exfat -L Storage "${L}p1" >/dev/null 2>&1; SAY='named "Storage"' try refused "an exFAT drive named Storage" "$y" "${go[@]}"
   drive 400M "$one"; mkfs.exfat -L Samsung "${L}p1" >/dev/null 2>&1; try wiped "a new empty exFAT drive goes ahead" "$y" "${go[@]}"
 else try refused "a FAT drive that can't be opened to check" "$y" "${go[@]}"; echo "  skip the FAT and exFAT file checks (this computer can't open them)"; [ -z "$must" ] || fail=1; fi
+# The one used Mac drive that has been agreed. The Mac section is a real one as far as the tools can tell.
+U=11111111-2222-3333-4444-555555555555; mac() { python3 - "$1" <<'PY'
+import struct, sys
+def check(b):   # Apple's own checksum
+    a = c = 0
+    for (w,) in struct.iter_unpack('<I', b): a = (a + w) % 0xffffffff; c = (c + a) % 0xffffffff
+    x = 0xffffffff - (a + c) % 0xffffffff; return struct.pack('<II', x, 0xffffffff - (a + x) % 0xffffffff)
+b = (struct.pack('<QQHHHH', 1, 1, 1, 0x8000, 0, 0) + b'NXSB' + struct.pack('<IQ', 4096, 25600) + bytes(24) + bytes(range(1, 17))).ljust(4088, b'\0')
+open(sys.argv[1], 'r+b').write(check(b) + b)
+PY
+}
+g=("${go[@]}"); used() { g=("${go[@]}" --used-drive "$U"); }; yy='WIPE ABC123 AND ITS FILES'; big="type=linux, uuid=$U"
+drive 400M 'size=20MiB, type=uefi' "$big"; mac "${L}p2"; used; try wiped "the agreed used Mac drive goes ahead" "$yy" "${g[@]}"
+SAY='not confirmed' try refused "the agreed drive, but typing only the ordinary words" "$y" "${g[@]}"
+SAY='apfs section' try refused "the same drive without having been agreed" "$y" "${go[@]}"
+SAY='does not hold the section' try refused "a different section's UUID" "$yy" "${go[@]}" --used-drive 99999999-2222-3333-4444-555555555555
+SAY="isn't a section's UUID" try refused "something that isn't a UUID" "$yy" "${go[@]}" --used-drive yes; SAY="serial number doesn't match" try refused "the agreed drive with the wrong serial" "$yy" S=ZZZ "${g[@]}"
+try refused "the agreed drive, but inside the computer" "$yy" T=nvme "${g[@]}"; SAY='drives changed' try refused "the agreed drive, swapped while the question is on screen" "$yy" SWAP=1 "${g[@]}"
+drive 400M "size=300MiB, $big, name=\"AI Drive\"" "$one, name=\"LIBRARY\""; mac "${L}p1"; used; SAY='named "LIBRARY"' try refused "agreed, but it also holds LIBRARY" "$yy" "${g[@]}"
+drive 400M "$big, name=\"Time Machine\""; mac "${L}p1"; used; SAY='named "Time Machine"' try refused "agreed, but it is named Time Machine" "$yy" "${g[@]}"
+drive 400M "size=200MiB, $big" "$one"; mac "${L}p1"; used; SAY='does not fill the drive' try refused "agreed, but something else is on it too" "$yy" "${g[@]}"
+drive 400M "$big"; mkfs.ext4 -qF "${L}p1"; used; SAY='not a Mac one' try refused "agreed, but it isn't a Mac section" "$yy" "${g[@]}"
+drive 5T "$big"; mac "${L}p1"; used; SAY='bigger than the drive' try refused "agreed, but it is a 5 TB drive" "$yy" "${g[@]}"
+drive 400M "$big, name=\"AI Drive\""; mac "${L}p1"; used; try wiped "the agreed drive when its section is named AI Drive" "$yy" "${g[@]}"
 [ $fail = 0 ] && echo "All $n drive checks behave."; exit $fail
