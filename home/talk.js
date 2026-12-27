@@ -48,6 +48,12 @@ class Talk {
   ended() { if (!this.mine || !this.over || this.out < this.asked) return; if (/\?["”’)]*$/.test(this.text)) { this.mine = false; this.was = ''; this.send('ears', { t: 'follow', who: this.who }); this.set('ready', { who: this.who, follow: true }); } else this.asleep(); }
   /** Locked: both halves stop, so nobody can talk to a locked laptop. */
   lock(on) { if (on === this.locked) return; this.locked = on; if (on) { if (Object.keys(this.kids).length) { this.stopAnswer(); this.end(); } } else this.begin(); }
-  watchLock() { const p = spawn('gdbus', ['monitor', '--session', '--dest', 'org.gnome.ScreenSaver', '--object-path', '/org/gnome/ScreenSaver'], { stdio: ['ignore', 'pipe', 'ignore'] }); p.on('error', () => {}); p.stdout.on('data', (d) => { for (const m of String(d).matchAll(/ActiveChanged \((true|false)/g)) this.lock(m[1] === 'true'); }); process.on('exit', () => p.kill()); }
+  /** Two separate signs of it, as either alone can be missed: the desktop's own, and the system's list of who is logged in. */
+  watchLock(run = spawn) {
+    const kids = [['--session', '--dest', 'org.gnome.ScreenSaver', '--object-path', '/org/gnome/ScreenSaver'], ['--system', '--dest', 'org.freedesktop.login1']].map((a, n) => {
+      const p = run('gdbus', ['monitor', ...a], { stdio: ['ignore', 'pipe', 'ignore'] }); let buf = ''; p.on('error', () => {});
+      p.stdout.on('data', (d) => { buf += d; let k; while ((k = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, k), m = /ActiveChanged \((true|false)/.exec(l) || /'LockedHint': <(true|false)>/.exec(l); buf = buf.slice(k + 1); if (m) { this.signs = { ...this.signs, [n]: m[1] === 'true' }; this.lock(Object.values(this.signs).some(Boolean)); } } }); return p; });
+    process.on('exit', () => kids.forEach((p) => p.kill()));
+  }
 }
 module.exports = { Talk };

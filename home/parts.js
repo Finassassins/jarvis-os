@@ -34,8 +34,8 @@ function get(part, on = () => {}, { dir = store(), parts = PARTS, go = fetch } =
           let at = Math.max(0, size(tmp)); if (at > bytes) { fs.rmSync(tmp); at = 0; }
           if (at < bytes) {
             const r = await go(url, at ? { headers: { Range: `bytes=${at}-` } } : {}); if (!r.ok) throw new Error(`answer ${r.status}`); if (at && r.status !== 206) { fs.rmSync(tmp); at = 0; }
-            const w = fs.createWriteStream(tmp, { flags: at ? 'a' : 'w', mode: 0o600 }); let bad = null; w.on('error', (e) => { bad = e; });
-            try { for await (const d of r.body) { at += d.length; if (bad) throw bad; if (at > bytes) throw new Error('too long'); if (!w.write(d)) await new Promise((k) => { w.once('drain', k); w.once('error', k); }); on(before + at, all); } } finally { await new Promise((k) => w.end(k)); }
+            const w = await fs.promises.open(tmp, at ? 'a' : 'w', 0o600);
+            try { for await (const d of r.body) { at += d.length; if (at > bytes) throw new Error('too long'); await w.writeFile(d); on(before + at, all); } } finally { await w.close(); }
           }
           if (size(tmp) !== bytes) throw new Error('cut off');
           if (await hashOf(tmp) !== sha) { fs.rmSync(tmp); throw new Error('That file arrived damaged, so I threw it away.'); }

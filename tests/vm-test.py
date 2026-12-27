@@ -87,12 +87,14 @@ install -d -o tester -g tester /home/tester/.config/jarvis-os; echo '{"on":true}
 shell systemd-run --user --quiet /usr/libexec/jarvis-os/home; for i in $(seq 60); do pgrep -u tester -f mouth.js >/dev/null && break; sleep 1; done; sleep 20
 ok "the voice is on" 'pgrep -u tester -f jarvis-os/home/ears.js && pgrep -u tester -f jarvis-os/home/mouth.js'
 ok "the microphone is in use" 'shell pactl list short source-outputs | grep -q .'
-hear() { shell timeout "$2" pw-record --target loud.monitor --rate 16000 --channels 1 /home/tester/said.wav & sleep 1; shell pw-play --target ears "/home/tester/$1.wav"; wait $!
+hear() { shell timeout "$2" parecord -d loud.monitor --rate=16000 --channels=1 --file-format=wav /home/tester/said.wav & sleep 1; shell pw-play --target ears "/home/tester/$1.wav"; wait $!
   as_node "$S"'const e=M+"ears/",r=new s.OfflineRecognizer({featConfig:{sampleRate:16000,featureDim:80},modelConfig:{transducer:{encoder:e+"encoder.int8.onnx",decoder:e+"decoder.int8.onnx",joiner:e+"joiner.int8.onnx"},tokens:e+"tokens.txt",numThreads:4,provider:"cpu",modelType:"nemo_transducer"}}),w=s.readWave("/home/tester/said.wav",false),q=r.createStream();q.acceptWaveform({sampleRate:w.sampleRate,samples:w.samples});r.decode(q);console.log(r.getResult(q).text)' 2>/dev/null; }
 a=$(hear a 75); say "note asked aloud, offline: Hey Vision, what is twelve times nine?"; say "note Vision said aloud: $a"; say "note picture 4-vision"
 ok "Vision heard, worked it out and answered aloud with no internet" 'grep -qiE "108|hundred and eight|one oh eight" <<<"$a"'
 a=$(hear b 20); say "note Jarvis, not signed in and offline, said aloud: $a"; ok "Jarvis answers to his name and says what is wrong" 'grep -qiE "sign|internet" <<<"$a"'
-shell loginctl lock-session "$(loginctl --no-legend list-sessions | awk '$3=="tester"&&/seat0/{print $1;exit}')"; sleep 6
+echo "tester:practice only" | chpasswd   # the desktop only truly locks when there is a password
+shell timeout 20 gdbus monitor --system --dest org.freedesktop.login1 > /tmp/m1 & shell timeout 20 gdbus monitor --session --dest org.gnome.ScreenSaver > /tmp/m2 & sleep 2
+shell loginctl lock-session "$(loginctl --no-legend list-sessions | awk '$3=="tester"&&/seat0/{print $1;exit}')"; sleep 10; say "note lock signs: $(grep -oE "LockedHint': <[a-z]+>" /tmp/m1 | tr '\n' ' ') $(grep -oE 'ActiveChanged .*' /tmp/m2 | tr '\n' ' ') sessions: $(loginctl --no-legend list-sessions | tr '\n' ';')"
 ok "locked: he stops listening" '! pgrep -u tester -f jarvis-os/home/ears.js && ! shell pactl list short source-outputs | grep -q .'
 pkill -u tester -f jarvis-os/home; sleep 2; ok "nothing of Vision is left running" '! pgrep llama-server'
 nmcli networking on; rm -rf /home/tester/.local/share/jarvis-os/models /home/tester/*.wav
