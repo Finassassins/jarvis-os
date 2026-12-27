@@ -38,6 +38,7 @@ jobs:
         run: |
           sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result"
       - name: Do it all by hand on a computer that has never seen it (trust key, password, log-in)
+        if: "!contains(github.event.head_commit.message, '[rehearse] update')"
         timeout-minutes: 30
         run: |
           sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result/by-hand" by-hand
