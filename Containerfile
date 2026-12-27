@@ -11,3 +11,4 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=tmpfs,target=/tmp \
     JARVIS_VERSION=${JARVIS_VERSION} bash /ctx/build/build.sh
 RUN bash /usr/libexec/jarvis-os/image-check && bootc container lint
+LABEL org.opencontainers.image.version=${JARVIS_VERSION} org.opencontainers.image.source=https://github.com/Finassassins/jarvis-os

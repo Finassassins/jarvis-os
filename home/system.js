@@ -36,16 +36,23 @@ function links(file = path.join(os.homedir(), '.config/jarvis-os/links.json')) {
 /** The first name on this login, such as "Sam Smith" -> "Sam". */
 function firstName(passwd = read('/etc/passwd'), user = os.userInfo().username) { const l = passwd.split('\n').map((x) => x.split(':')).find((x) => x[0] === user), full = ((l && l[4]) || '').split(',')[0].trim(); return (full || user).split(/\s+/)[0].replace(/^./, (c) => c.toUpperCase()); }
 
+/** What the updater last said. It works by itself as a system service; this only reads its note. */
+function update(file = '/run/jarvis-os/update.json') {
+  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); return ['current', 'available', 'installing', 'ready', 'offline', 'refused', 'failed'].includes(d.state) ? { state: d.state, text: String(d.text).slice(0, 200), version: Number(d.new) || 0 } : null; } catch { return null; }
+}
+const updater = (what) => start('systemctl', ['start', '--no-block', '--no-ask-password', `jarvis-os-update@${what}.service`]);
+
 const start = (cmd, args = []) => new Promise((ok) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => ok(false)); p.on('spawn', () => { p.unref(); ok(true); }); });
 const ACTIONS = {
   steam: () => start('steam'), web: () => start('xdg-open', ['https://www.google.com']), files: () => start('nautilus', ['--new-window']), settings: () => start('gnome-control-center'),
   mac: () => (linkApp() ? start(process.execPath, [linkApp()]) : Promise.resolve(false)),
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
   sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
+  check: () => updater('check'), install: () => updater('install'),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),
 };
 async function status() {
   const host = macAddress(), [net, mac] = await Promise.all([wifi(), reach(host)]);
-  return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: !!claudePath(), hasSweep: !!links().sweep, name: firstName() };
+  return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: !!claudePath(), hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
-module.exports = { status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName };
+module.exports = { status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update };

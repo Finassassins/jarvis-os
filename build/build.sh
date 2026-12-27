@@ -48,7 +48,13 @@ systemctl enable asusd.service 2>/dev/null || true   # started by the ASUS hardw
 systemctl enable jarvis-guard-firmware.service jarvis-laptop-settings.service
 systemctl mask vboxservice.service vmtoolsd.service vgauthd.service sshd.service sshd.socket
 systemctl disable ModemManager.service || true
-systemctl disable uupd.timer   # no silent updates: the user says yes to each one
+
+say "Updates: refuse any copy of this project that hasn't been checked"
+P=/etc/containers/policy.json
+cp "$P" /usr/share/jarvis-os/policy-after-checking.json
+jq '.transports.docker["ghcr.io/finassassins"] = [{"type":"reject"}]' "$P" > /tmp/policy.json
+install -m 0644 /tmp/policy.json "$P"
+systemctl mask uupd.service uupd-manual.service uupd.timer bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer   # Bazzite's own updaters
 
 say "Firewall: nothing gets in unless we ask for it"
 sed -i 's/^DefaultZone=.*/DefaultZone=jarvis/' /etc/firewalld/firewalld.conf
@@ -63,7 +69,7 @@ ln -sf ../usr/share/zoneinfo/Europe/London /etc/localtime
 glib-compile-schemas --strict /usr/share/glib-2.0/schemas
 dconf update
 printf 'JARVIS_OS_VERSION="%s"\n' "${JARVIS_VERSION}" > /usr/lib/jarvis-os/version
-sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Jarvis OS (built on Bazzite)"/' /usr/lib/os-release
+sed -i -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Jarvis OS (built on Bazzite)"/' -e 's/^NAME=.*/NAME="Jarvis OS"/' -e 's/^DEFAULT_HOSTNAME=.*/DEFAULT_HOSTNAME="jarvis-os"/' /usr/lib/os-release
 
 say "Our logo on the password screen (it lives in the start-up image, so that is rebuilt)"
 kver=$(ls /usr/lib/modules); [ "$(wc -w <<<"$kver")" = 1 ]

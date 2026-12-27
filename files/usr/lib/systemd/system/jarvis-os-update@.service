@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis OS update (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/jarvis-os/update %i
+RuntimeDirectory=jarvis-os
+RuntimeDirectoryPreserve=yes
+# Only in here is a version from this project allowed, because this service has checked it's genuine first.
+BindReadOnlyPaths=/usr/share/jarvis-os/policy-after-checking.json:/etc/containers/policy.json
+TimeoutStartSec=3600

@@ -17,6 +17,8 @@ app.whenReady().then(() => {
   ipcMain.handle('act', (e, what) => (mine(e) && Object.hasOwn(sys.ACTIONS, what) ? sys.ACTIONS[what]() : false));
   ipcMain.handle('say', (e, id, text) => mine(e) && brain.say(String(id), text));
   ipcMain.on('stop', () => brain.stop()); ipcMain.on('fresh', (e, id) => brain.fresh(String(id)));
+  // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
+  if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');
   if (PICTURE) setTimeout(async () => { require('fs').writeFileSync(PICTURE, (await win.webContents.capturePage()).toPNG()); app.exit(0); }, 3000);
 });

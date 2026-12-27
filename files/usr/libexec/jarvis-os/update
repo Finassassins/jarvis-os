@@ -1,0 +1,39 @@
+#!/usr/bin/bash
+# Jarvis OS updates. "check" only looks. "install" runs when the user has said yes; the new version starts at the next restart.
+# A version is only accepted if GitHub vouches that this project's own build made it, from the main branch, after every test
+# passed. There is no secret key to steal. /etc/containers/policy.json refuses everything else from this project, and only this
+# service is given a policy that allows it (see jarvis-os-update@.service).
+set -uo pipefail
+PROJECT=Finassassins/jarvis-os REPO=ghcr.io/finassassins/jarvis-os TAG=latest STATE=tested NOTE=${JARVIS_UPDATE_NOTE:-/run/jarvis-os/update.json}
+SETTINGS=${JARVIS_UPDATE_SETTINGS:-/usr/lib/jarvis-os/update-settings}   # only the practice computer has this file, on the read-only system
+# shellcheck disable=SC1090
+[ -f "$SETTINGS" ] && . "$SETTINGS"
+now=$(sed -n 's/^JARVIS_OS_VERSION="\([0-9]*\)"$/\1/p' /usr/lib/jarvis-os/version); now=${now:-0}
+tell() { mkdir -p "$(dirname "$NOTE")"; jq -n --arg state "$1" --arg text "$2" --argjson now "$now" --argjson new "${3:-0}" '{state:$state,text:$text,now:$now,new:$new}' > "$NOTE.new" && chmod 0644 "$NOTE.new" && mv "$NOTE.new" "$NOTE"; echo "$1: $2"; }
+fail() { tell "$1" "$2" "${new:-0}"; exit 1; }
+
+waiting=$(bootc status --json 2>/dev/null | jq -r '.status.staged.image.version // empty' 2>/dev/null)
+[[ $waiting =~ ^[0-9]+$ ]] && [ "$waiting" -gt "$now" ] && { tell ready "Version $waiting is ready. Restart to use it." "$waiting"; exit 0; }
+
+about=$(timeout 60 skopeo inspect --no-tags "docker://$REPO:$TAG" 2>/dev/null) || fail offline "I couldn't look for updates. Is the internet on?"
+digest=$(jq -r .Digest <<<"$about")
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || fail refused "The update's details don't look right, so I've left it alone."
+# From here on it's always this exact copy, by its fingerprint, so it can't be swapped after it has been checked.
+new=$(timeout 60 skopeo inspect --no-tags "docker://$REPO@$digest" 2>/dev/null | jq -r '.Labels["org.opencontainers.image.version"] // empty')
+[[ $new =~ ^[0-9]{1,9}$ ]] || { new=0; fail refused "The update has no version number, so I've left it alone."; }
+[ "$new" -gt "$now" ] || { tell current "Jarvis OS is up to date." "$new"; exit 0; }
+
+HOME=$(mktemp -d); export HOME; trap 'rm -rf "$HOME"' EXIT
+timeout 120 cosign verify "$REPO@$digest" -a "state=$STATE" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity "https://github.com/$PROJECT/.github/workflows/build.yml@refs/heads/main" >/dev/null 2>"$HOME/why" ||
+  { tail -3 "$HOME/why" >&2; fail refused "I couldn't prove version $new is genuine, so I've left it alone."; }
+
+case ${1:-check} in
+  check) tell available "Version $new is ready to install." "$new" ;;
+  install)
+    tell installing "Installing version $new. You can carry on using the laptop." "$new"
+    bootc switch --quiet "$REPO@$digest" || fail failed "Version $new didn't install. Nothing has changed."
+    [ "$(bootc status --json | jq -r '.status.staged.image.imageDigest // empty')" = "$digest" ] || fail failed "Version $new didn't install properly. Nothing has changed."
+    tell ready "Version $new is ready. Restart to use it." "$new" ;;
+  *) echo "check or install"; exit 2 ;;
+esac

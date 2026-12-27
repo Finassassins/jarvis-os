@@ -1,0 +1,5 @@
+// The person sitting at the laptop can look for an update, or say yes to one, from the home screen. Nothing else is allowed here.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("verb") == "start" && subject.local && subject.active && subject.isInGroup("wheel") &&
+        (action.lookup("unit") == "jarvis-os-update@check.service" || action.lookup("unit") == "jarvis-os-update@install.service")) return polkit.Result.YES;
+});

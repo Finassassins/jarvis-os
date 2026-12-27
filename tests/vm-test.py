@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Starts a practice Jarvis OS disk like the laptop would: from USB, Secure Boot on, encrypted, with a pretend Windows drive
 inside. Then checks it works, and that the Windows drive and the firmware's start-up list came through untouched.
-usage: vm-test.py DISK PASSWORD TRUST-KEY.crt OUT-FOLDER [by-hand]
+usage: vm-test.py DISK PASSWORD TRUST-KEY.crt OUT-FOLDER [by-hand|update]
+update: installs a real update from the project's own page, as the logged-in person, restarts into it and checks again.
 by-hand: a computer that has never seen Jarvis OS. The trust key is added on the blue screen and the log-in is made on the
 first-start screen, all with the keyboard, the way a person does it."""
 import base64, hashlib, json, os, pathlib, re, socket, subprocess, sys, time
 disk, password, key, out = sys.argv[1], sys.argv[2], sys.argv[3], pathlib.Path(sys.argv[4]); out.mkdir(parents=True, exist_ok=True)
-by_hand = sys.argv[5:] == ['by-hand']
+by_hand, updating = sys.argv[5:] == ['by-hand'], sys.argv[5:] == ['update']
 for old in out.iterdir():
     if old.is_file() or old.is_socket(): old.unlink()
 # Everything is written to a throwaway layer, so each test starts from the same fresh disk.
@@ -86,8 +87,51 @@ ok "nothing else opened by itself" '! pgrep -x steam && ! pgrep -f "yafti|bazzit
 ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p2)" = 11 ]'
 say finished; sleep 5; systemctl poweroff
 '''
+if updating:
+    # The practice version of the settings file: take the "try" copy, which is signed as not yet tested.
+    USER = "echo 'JARVIS-CHECK note the drive was unlocked with the keyboard' > /dev/ttyS0\n" + r"""
+if ! getent passwd tester >/dev/null; then useradd -m -c "Test Person" -G wheel tester; passwd -d tester; mkdir -p /etc/gdm
+printf '[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin=tester\nInitialSetupEnable=False\n' > /etc/gdm/custom.conf
+install -d -o tester -g tester /home/tester/.config; touch /home/tester/.config/gnome-initial-setup-done; chown tester:tester /home/tester/.config/*; fi
+mkdir -p /run/systemd/system/jarvis-os-update@.service.d; printf 'TAG=try\nSTATE=try\n' > /run/practice-settings
+printf '[Service]\nEnvironment=JARVIS_UPDATE_SETTINGS=/run/practice-settings\n' > /run/systemd/system/jarvis-os-update@.service.d/practice.conf; systemctl daemon-reload
+"""
+    CHECK = r'''
+say() { echo "JARVIS-CHECK $*" > /dev/ttyS0; }
+ok() { if eval "$2" >/dev/null 2>&1; then say "ok $1"; else say "FAIL $1"; fi; }
+for i in $(seq 60); do pgrep -f jarvis-os/home >/dev/null && break; sleep 3; done; sleep 15
+v=$(cut -d'"' -f2 /usr/lib/jarvis-os/version); note=/run/jarvis-os/update.json
+shell() { runuser -u "$1" -- env XDG_RUNTIME_DIR=/run/user/$(id -u "$1") DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u "$1")/bus "${@:2}"; }
+as_him() { shell tester systemd-run --user --wait --quiet "$@"; }
+if [ ! -e /var/updated ]; then
+  timeout 300 systemctl is-system-running --wait >/dev/null; say "note running version $v"   # Bazzite restarts itself once on the first start
+  ok "an unchecked copy of this project is refused" '! bootc switch ghcr.io/finassassins/jarvis-os:try && [ "$(bootc status --json | jq .status.staged)" = null ]'
+  as_him systemctl start --no-ask-password jarvis-os-update@check.service
+  ok "he can look for an update, and it is there and genuine" 'jq -e ".state == \"available\"" $note'
+  say "note looking for an update said: $(jq -r .text $note)"
+  ok "looking did not install anything" '[ "$(bootc status --json | jq .status.staged)" = null ]'
+  ok "he can not start other system services without a password" '! as_him systemctl start --no-ask-password sshd.service && ! as_him systemctl restart --no-ask-password firewalld.service'
+  echo "$v" > /var/updated; t=$(date +%s); as_him systemctl start --no-ask-password jarvis-os-update@install.service
+  ok "he said yes and it installed" 'jq -e ".state == \"ready\"" $note'
+  say "note installing said: $(jq -r .text $note) ($(( $(date +%s) - t )) seconds)"; journalctl -b -u jarvis-os-update@install.service -o cat | tail -5 | while read -r l; do say "note $l"; done
+  jq -e '.state == "ready"' $note >/dev/null || { say finished; sleep 3; systemctl poweroff; exit; }
+  systemctl reboot; exit
+fi
+say "note running version $v"
+ok "the new version is running" '[ "$v" -gt "$(cat /var/updated)" ]'
+ok "his log-in and files are still there" 'id tester && [ -e /home/tester/.config/gnome-initial-setup-done ]'
+ok "the old version is kept, to go back to" '[ "$(bootc status --json | jq .status.rollback)" != null ]'
+ok "Secure Boot is on" 'mokutil --sb-state | grep -q enabled'
+ok "running from an encrypted drive" 'lsblk -snro TYPE $(findmnt -nvo SOURCE /sysroot) | grep -q crypt'
+ok "home screen is open" 'pgrep -f jarvis-os/home'
+ok "Windows drive is read-only" '[ "$(blockdev --getro /dev/nvme0n1)$(blockdev --getro /dev/nvme0n1p2)" = 11 ]'
+ok "the new version still refuses unchecked copies" '! bootc switch ghcr.io/finassassins/jarvis-os:try'
+as_him systemctl start --no-ask-password jarvis-os-update@check.service
+ok "it knows it is up to date" 'jq -e ".state == \"current\"" $note'
+say finished; sleep 5; systemctl poweroff
+'''
 b64 = lambda s: base64.b64encode(s.encode()).decode()
-unit = lambda s, more: f'[Unit]\nDescription=Jarvis OS practice test\n{more}\n[Service]\nType=oneshot\nTimeoutStartSec=900\nExecStart=/usr/bin/bash -c "echo {b64(s)} | base64 -d | bash"\n'
+unit = lambda s, more: f'[Unit]\nDescription=Jarvis OS practice test\n{more}\n[Service]\nType=oneshot\nTimeoutStartSec=2400\nExecStart=/usr/bin/bash -c "echo {b64(s)} | base64 -d | bash"\n'
 creds = {'systemd.extra-unit.jarvis-test-user.service': unit(USER, 'Before=gdm.service\nAfter=systemd-sysusers.service local-fs.target'), 'systemd.extra-unit.jarvis-test-check.service': unit(CHECK, 'After=gdm.service'),
          'systemd.unit-dropin.graphical.target': '[Unit]\nWants=jarvis-test-user.service jarvis-test-check.service\n'}
 smbios = []
@@ -128,7 +172,7 @@ def type_it(s, enter='\n'):
 KEY_STEPS = [['down'], ['down', 'ret'], ['ret'], ['down', 'ret'], ['down', 'ret'], ['down', 'ret'], ['ret']] if by_hand else []
 before_key, person = 0, by_hand
 LOGIN = 'Practice-Kettle-42'
-log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 900
+log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1000 if by_hand else 2600 if updating else 900
 while q.poll() is None and time.time() - start < limit:
     time.sleep(.5); log = (out / 'serial.log').read_text(errors='replace')   # a file, because a socket nobody is reading can stop for good
     if KEY_STEPS:
@@ -155,7 +199,7 @@ q.wait(); log = (out / 'serial.log').read_text(errors='replace')
 lines = [re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', l).strip() for l in log.splitlines() if 'JARVIS-CHECK' in l]; bad = 0
 def result(good, what):
     global bad; print(('  ok   ' if good else '  FAIL ') + what); bad += not good
-print('\nJarvis OS start-up test' + (', every step by hand on a computer that has never seen it' if by_hand else ''))
+print('\nJarvis OS start-up test' + (', every step by hand on a computer that has never seen it' if by_hand else ', installing an update' if updating else ''))
 result('JARVIS-CHECK finished' in log, 'started, unlocked and finished its own checks')
 for l in lines:
     t = l.split('JARVIS-CHECK ', 1)[1]

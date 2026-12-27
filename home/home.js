@@ -11,6 +11,7 @@
     chip('c-kbd', st.keyboard === null ? '' : 'Keyboard light: ' + (st.keyboard ? 'on' : 'off')); const b = st.battery; chip('c-bat', b ? `Battery ${b.percent}%` + (b.limit < 100 ? ` (limit ${b.limit}%)` : '') : '', b && b.percent < 20 && b.status !== 'Charging' ? 'bad' : 'good');
     $('sub').textContent = !st.hasClaude ? 'Jarvis needs signing in before he can talk.' : st.mac ? 'The Mac is connected.' : st.macLinked ? "I can't reach the Mac just now." : 'The Mac has not been linked yet.';
     for (const t of document.querySelectorAll('.tile')) { const n = t.dataset.need, away = !!n && !st.mac; t.classList.toggle('away', away); t.querySelector('.need').textContent = n ? (away ? 'Mac not connected' : n === 'mac5' ? 'Needs the 5TB drive' : '') : ''; }
+    const u = st.update, words = u && { available: 'Update available', installing: 'Installing update…', ready: 'Restart to finish update', refused: 'Update stopped', failed: 'Update didn’t work' }[u.state]; $('update').hidden = !words; $('update').textContent = words || ''; $('update').disabled = !!u && u.state === 'installing';
     who();
   }
   const look = async () => { st = await os.status() || st; draw(); };
@@ -32,6 +33,7 @@
   $('signin').onclick = () => { needSign = false; who(); os.act('signin'); };
   $('sure-no').onclick = () => $('sure').close(); $('lock').onclick = () => os.act('lock');
   $('off').onclick = () => sure('Turn the laptop off?', 'Save anything you have open first.', 'Turn off', 'off'); $('windows').onclick = () => sure('Restart into Windows?', 'Save anything open first. When the laptop’s own logo appears, unplug the USB drive. Windows then starts as normal.', 'Restart', 'restart');
+  $('update').onclick = () => { const u = st && st.update; if (!u) return; if (u.state === 'available') return sure(`Install version ${u.version}?`, 'It has been checked and is genuine. It installs while you carry on, and starts the next time you restart. If it goes wrong you can go back to this version.', 'Install', 'install'); if (u.state === 'ready') return sure('Restart now?', 'Save anything open first. The new version starts after you type your password.', 'Restart', 'restart'); note(u.text); if (u.state === 'failed') os.act('check'); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('chat').hidden && !$('sure').open) chat(false); });
   who(); clock(); setInterval(clock, 5000); await look(); setInterval(look, 15000); $('box').focus();
 })();

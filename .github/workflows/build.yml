@@ -3,7 +3,7 @@ on:
   push: { branches: [main], paths-ignore: ['**.md'] }
   schedule: [{ cron: '17 5 * * 1,4' }]
   workflow_dispatch:
-permissions: { contents: read, packages: write }
+permissions: { contents: read, packages: write, id-token: write }   # id-token lets GitHub vouch for what this build made
 concurrency: { group: jarvis-os, cancel-in-progress: true }
 jobs:
   jarvis-os:
@@ -41,6 +41,13 @@ jobs:
         timeout-minutes: 30
         run: |
           sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result/by-hand" by-hand
+      - name: Install a real update on it, the way a person would
+        timeout-minutes: 55
+        run: |
+          printf 'FROM localhost/jarvis-os:new\nRUN echo JARVIS_OS_VERSION=\\"%s\\" > /usr/lib/jarvis-os/version\nLABEL org.opencontainers.image.version=%s\n' "$NEXT" "$NEXT" | sudo podman build -t localhost/jarvis-os:try -f - .
+          bash scripts/save.sh localhost/jarvis-os:try try try
+          sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result/update" update
+        env: { NEXT: "${{ github.run_number }}1", REGISTRY_TOKEN: "${{ secrets.GITHUB_TOKEN }}", OWNER: "${{ github.repository_owner }}" }
       - name: Keep the pictures and log
         if: always()
         run: sudo find "$RUNNER_TEMP/result" \( -name windows.img -o -name layer.qcow2 -o -name "*.sock" \) -delete && sudo chmod -R a+r "$RUNNER_TEMP/result" || true
@@ -49,7 +56,5 @@ jobs:
         with: { name: test-result, path: '${{ runner.temp }}/result', retention-days: 7 }
       - name: Save this version, only if every test passed
         if: "!contains(github.event.head_commit.message, '[rehearse]')"   # a quick rehearsal is never saved
-        run: |
-          owner=$(echo '${{ github.repository_owner }}' | tr A-Z a-z)
-          echo '${{ secrets.GITHUB_TOKEN }}' | sudo podman login ghcr.io -u '${{ github.actor }}' --password-stdin
-          for t in latest build-${{ github.run_number }}; do sudo podman push localhost/jarvis-os:new "ghcr.io/$owner/jarvis-os:$t"; done
+        run: bash scripts/save.sh localhost/jarvis-os:new tested "build-${{ github.run_number }}" latest
+        env: { REGISTRY_TOKEN: "${{ secrets.GITHUB_TOKEN }}", OWNER: "${{ github.repository_owner }}" }
