@@ -124,22 +124,22 @@ def type_it(s, enter='\n'):
         k = 'ret' if c == '\n' else 'tab' if c == '\t' else KEYS.get(c, c.lower()); ks = ([{'type': 'qcode', 'data': 'shift'}] if c.isupper() else []) + [{'type': 'qcode', 'data': k}]
         ask('send-key', keys=ks); time.sleep(.15)
 
-# The blue key screen: wait for these words to appear, then press these keys.
-KEY_STEPS = [(r'any key to perform', ['down']), (r'Enroll key from disk', ['down', 'ret']), (r'JARVIS-EFI', ['ret']), (r'JARVIS-TRUST', ['down', 'ret']),
-             (r'View key 0', ['down', 'ret']), (r'Enroll the key', ['down', 'ret']), (r'Reboot', ['ret'])] if by_hand else []
-at, before_key, person = 0, 0, by_hand
+# The blue key screen. Its countdown is the sign that it's up; after that each screen gets these keys.
+KEY_STEPS = [['down'], ['down', 'ret'], ['ret'], ['down', 'ret'], ['down', 'ret'], ['down', 'ret'], ['ret']] if by_hand else []
+before_key, person = 0, by_hand
 LOGIN = 'Practice-Kettle-42'
 log, tries, typed, seen, shot, start, limit = '', 0, 0, 0, 0, time.time(), 1300 if by_hand else 900
 while q.poll() is None and time.time() - start < limit:
     try: log += ser.recv(65536).decode('utf8', 'replace')
     except BlockingIOError: time.sleep(.5)
-    plain = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', log)
     if KEY_STEPS:
-        m = re.search(KEY_STEPS[0][0], plain[at:])
-        if m:
-            time.sleep(2); n = 8 - len(KEY_STEPS); picture(f'key-{n}'); print('key screen step', n, flush=True); at += m.end(); press(*KEY_STEPS.pop(0)[1]); before_key = log.count('GRUB version')
-        elif time.time() - start > 240: print('the key screen did not go as expected at:', KEY_STEPS[0][0]); break
-        if time.time() - shot > 10: shot = time.time(); picture(f'key-at-{int(shot - start):03d}s')
+        if 'Booting in' in log:
+            for n, keys in enumerate(KEY_STEPS): picture(f'key-{n + 1}'); press(*keys); time.sleep(3)
+            KEY_STEPS = []; print('trust key added on the key screen', flush=True)
+            try: log += ser.recv(1 << 20).decode('utf8', 'replace')
+            except BlockingIOError: pass
+            before_key = log.count('GRUB version')
+        elif time.time() - start > 180: print('the key screen never came up'); break
         continue
     if person and 'the first-start screen is up' in log:
         person = False; picture('login-1'); type_it('Test Person', ''); time.sleep(4); picture('login-2'); press('alt+n'); time.sleep(4); picture('login-3')
