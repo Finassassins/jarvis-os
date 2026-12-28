@@ -1,7 +1,7 @@
 name: Mac hand-over
 # Builds the small Linux and tries the drive hand-over test on a real Mac at GitHub (an Intel one: their newer ones can't start another system inside).
 on:
-  push: { branches: [main], paths: ['mac/**', '.github/workflows/mac-hand-over.yml'] }
+  push: { branches: [main], paths: ['mac/hand-over/**', 'mac/*.command', '.github/workflows/mac-hand-over.yml'] }
   workflow_dispatch:
 permissions: { contents: read, actions: read }
 concurrency: { group: mac-hand-over, cancel-in-progress: true }
