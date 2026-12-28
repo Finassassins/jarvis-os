@@ -34,6 +34,7 @@ drive 400M "$one, name=\"Time Machine\""; SAY='named "Time Machine"' try refused
 drive 400M "$one, name=\"LIBRARY\""; SAY='named "LIBRARY"' try refused "an empty section named LIBRARY (part of the 5TB drive)" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; dd if=/dev/urandom of="$L" bs=1M seek=60 count=100 conv=notrunc status=none; SAY='outside its sections' try refused "data after the last section" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; printf x | dd of="$L" bs=1 seek=150000003 conv=notrunc status=none; SAY='outside its sections' try refused "a single stray byte outside the sections" "$y" "${go[@]}"
+drive 3G 'size=50MiB, type=linux'; printf x | dd of="$L" bs=1 seek=2000000003 conv=notrunc status=none; SAY='outside its sections' try refused "a single stray byte in a very big gap" "$y" "${go[@]}"
 drive 200M 'size=50MiB, type=linux'; try wiped "one small empty section and nothing else goes ahead" "$y" "${go[@]}"
 if command -v mkfs.ntfs >/dev/null; then drive 400M "$one"; mkfs.ntfs -qQF "${L}p1" >/dev/null; SAY='ntfs section' try refused "a Windows (NTFS) section" "$y" "${go[@]}"; else echo "  skip NTFS (no tool to make one)"; [ -z "$must" ] || fail=1; fi
 drive 400M "$one"; printf '\353\130\220-FVE-FS-' | dd of="${L}p1" conv=notrunc status=none; SAY='not recognised' try refused "a BitLocker section" "$y" "${go[@]}"
@@ -43,6 +44,9 @@ if mount -t vfat "${L}p1" "$t/m" 2>/dev/null; then
   mount -t vfat "${L}p1" "$t/m"; for i in $(seq 300); do echo x > "$t/m/photo$i.jpg"; done; umount "$t/m"; SAY='has 301 files' try refused "a FAT drive with 300 photos" "$y" "${go[@]}"
   drive 400M "$one"; mkfs.exfat -L Storage "${L}p1" >/dev/null 2>&1; SAY='named "Storage"' try refused "an exFAT drive named Storage" "$y" "${go[@]}"
   drive 400M "$one"; mkfs.exfat -L Samsung "${L}p1" >/dev/null 2>&1; try wiped "a new empty exFAT drive goes ahead" "$y" "${go[@]}"
+  drive 400M "$one"; mkfs.vfat -F32 "${L}p1" 102400 >/dev/null; printf x | dd of="${L}p1" bs=1 seek=300000001 conv=notrunc status=none; SAY='after the end of its vfat' try refused "a FAT format smaller than its section, with a byte hidden after it" "$y" "${go[@]}"
+  drive 400M; mkfs.exfat "$L" >/dev/null 2>&1; truncate -s 500M "$t/d"; losetup -c "$L"; SAY='' try wiped "an empty exFAT drive with blank space after it goes ahead" "$y" "${go[@]}"
+  printf x | dd of="$L" bs=1 seek=450000001 conv=notrunc status=none; SAY='after the end of its exfat' try refused "an exFAT drive with a byte hidden after it" "$y" "${go[@]}"
 else try refused "a FAT drive that can't be opened to check" "$y" "${go[@]}"; echo "  skip the FAT and exFAT file checks (this computer can't open them)"; [ -z "$must" ] || fail=1; fi
 # The one used Mac drive that has been agreed. The Mac section is a real one as far as the tools can tell.
 U=11111111-2222-3333-4444-555555555555; mac() { python3 - "$1" <<'PY'
@@ -65,6 +69,8 @@ try refused "the agreed drive, but inside the computer" "$yy" T=nvme "${g[@]}"; 
 drive 400M "size=300MiB, $big, name=\"AI Drive\"" "$one, name=\"LIBRARY\""; mac "${L}p1"; used; SAY='named "LIBRARY"' try refused "agreed, but it also holds LIBRARY" "$yy" "${g[@]}"
 drive 400M "$big, name=\"Time Machine\""; mac "${L}p1"; used; SAY='named "Time Machine"' try refused "agreed, but it is named Time Machine" "$yy" "${g[@]}"
 drive 400M "size=200MiB, $big" "$one"; mac "${L}p1"; used; SAY='does not fill the drive' try refused "agreed, but something else is on it too" "$yy" "${g[@]}"
+drive 400M "start=40960, $big"; mac "${L}p1"; printf x | dd of="$L" bs=1 seek=9000000 conv=notrunc status=none; used; SAY='outside its sections' try refused "agreed, but there is data outside its section" "$yy" "${g[@]}"
+drive 400M 'size=20MiB, type=linux' "$big"; mac "${L}p2"; printf x | dd of="${L}p1" bs=1 seek=9000000 conv=notrunc status=none; used; SAY='not part of what was agreed' try refused "agreed, but its small section has something in it" "$yy" "${g[@]}"
 drive 400M "$big"; mkfs.ext4 -qF "${L}p1"; used; SAY='not a Mac one' try refused "agreed, but it isn't a Mac section" "$yy" "${g[@]}"
 drive 5T "$big"; mac "${L}p1"; used; SAY='bigger than the drive' try refused "agreed, but it is a 5 TB drive" "$yy" "${g[@]}"
 drive 400M "$big, name=\"AI Drive\""; mac "${L}p1"; used; try wiped "the agreed drive when its section is named AI Drive" "$yy" "${g[@]}"

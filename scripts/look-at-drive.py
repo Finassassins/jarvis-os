@@ -3,8 +3,8 @@
 and make a full drive look empty. Anything it can't read or doesn't recognise counts as NOT new.
 usage: look-at-drive.py /dev/sdX   (ends with 0 only if the drive is blank, or formatted and nearly empty like a new one)
        look-at-drive.py /dev/sdX --agreed SECTION-UUID   one used Mac drive that its owner has been shown and has said yes to. It has to be
-       1 TB or smaller, with one Mac section that has exactly this UUID and fills the drive, and no other name that is always refused."""
-import os, re, subprocess, sys, tempfile
+       1 TB or smaller, with one Mac section that has exactly this UUID and fills the drive, no other name that is always refused, and nothing anywhere else on it."""
+import os, re, struct, subprocess, sys, tempfile
 dev = os.path.realpath(sys.argv[1]); short = os.path.basename(dev)
 NEVER = re.compile(r'ai drive|storage|time machine|nomad|library|backup', re.I)
 MOST_FILES, MOST_BYTES = 200, 1_500_000_000   # what makers put on a new drive: a few help files and an app
@@ -25,21 +25,35 @@ def agreed(uuid):
     if not found: no('it does not hold the section that was agreed')
     if found[1] != 'apfs': no(f'the agreed section is {found[1] or "not recognised"}, not a Mac one')
     if found[2] < size * 0.9: no('the agreed section does not fill the drive, so there may be something else on it')
+    nothing_outside(True)
+    for p in parts:   # a Mac adds one small start-up section. It has to be as empty as on a new drive
+        if p == found[0]: continue
+        path = f'/dev/{p}'; t = probe(path).get('TYPE', '')
+        if t in ('exfat', 'vfat'): inside(path, t)
+        elif t or not blank(path): no(f'{path} is not part of what was agreed, and it is not empty')
     print(f'{dev}: the used Mac drive that was agreed ({size / 1e9:.0f} GB). Everything on it will be lost.')
 def blank(path, start=0, end=None):
-    """All zeros? A stretch up to 1 GB is read completely. A longer one is read at both ends and at 2000 places between."""
+    """All zeros? Every byte is read, however long it takes: a sample can step over a few lost photos."""
     fd = os.open(path, os.O_RDONLY)
     try:
-        size = os.lseek(fd, 0, os.SEEK_END); end = size if end is None else min(end, size); n = end - start
+        size = os.lseek(fd, 0, os.SEEK_END); end = size if end is None else min(end, size)
         if size <= 0: return False
-        if n <= 0: return True
-        if n <= 1 << 30: spots = [(start + i, min(4 << 20, n - i)) for i in range(0, n, 4 << 20)]
-        else: spots = [(start, 8 << 20), (end - (2 << 20), 2 << 20)] + [(start + n * i // 2000 // 4096 * 4096, 65536) for i in range(2000)]
-        for at, k in spots:
-            got = os.pread(fd, min(k, end - at), at)
+        if end - start > 50e9: print(f'Reading {(end - start) / 1e9:.0f} GB to be sure it is empty. This can take half an hour or more.', flush=True)
+        at = start
+        while at < end:
+            got = os.pread(fd, min(4 << 20, end - at), at)
             if not got or got.count(0) != len(got): return False
+            at += len(got)
         return True
     finally: os.close(fd)
+def ends(path, kind):
+    """Where a FAT or exFAT format says it stops, in bytes. Anything after that would never show up as a file."""
+    with open(path, 'rb') as f: b = f.read(512)
+    if kind == 'exfat': return struct.unpack_from('<Q', b, 72)[0] << b[108]
+    return struct.unpack_from('<H', b, 11)[0] * (struct.unpack_from('<H', b, 19)[0] or struct.unpack_from('<I', b, 32)[0])
+def nothing_outside(gpt):
+    for a, b in outside(parts, gpt):
+        if not blank(dev, a, b): no(f'there is data outside its sections, around {a / 1e6:.0f} MB in')
 def outside(parts, gpt):
     """The stretches of the drive that no section covers, leaving out the table itself."""
     num = lambda f: int(open(f'/sys/block/{short}/{f}').read()); block, size = num('queue/logical_block_size'), num('size') * 512
@@ -54,6 +68,7 @@ def probe(path):
     return dict(l.split('=', 1) for l in r.stdout.splitlines() if '=' in l)
 def inside(path, kind):
     """Look at the files, read-only."""
+    if not blank(path, ends(path, kind)): no(f'there is data on {path} after the end of its {kind} format')
     with tempfile.TemporaryDirectory() as d:
         if subprocess.run(['mount', '-o', 'ro', '-t', kind, path, d], capture_output=True).returncode: no(f'{path} is {kind} but could not be opened to check for files')
         try:
@@ -78,8 +93,7 @@ try:
         if table.returncode: no('its table of sections could not be read')
         for name in table.stdout.splitlines():
             if NEVER.search(name): no(f'it holds a section named "{name}"')
-        for a, b in outside(parts, whole['PTTYPE'] == 'gpt'):
-            if not blank(dev, a, b): no(f'there is data outside its sections, around {a / 1e6:.0f} MB in')
+        nothing_outside(whole['PTTYPE'] == 'gpt')
         for p in parts:
             path = f'/dev/{p}'; i = probe(path); t = i.get('TYPE', '')
             for name in (i.get('LABEL', ''), i.get('PART_ENTRY_NAME', '')):
