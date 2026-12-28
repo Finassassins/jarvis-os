@@ -23,7 +23,7 @@ with open(win, 'r+b') as f:
     f.seek(420 << 20); f.write(os.urandom(64 << 20))
 loop = subprocess.run(['losetup', '-fP', '--show', win], check=True, capture_output=True, text=True).stdout.strip(); time.sleep(1); files = pathlib.Path(out / 'win-files'); files.mkdir(exist_ok=True)
 subprocess.run(['mkfs.ntfs', '-qQF', '-L', 'Windows', loop + 'p2'], check=True); subprocess.run(['ntfs-3g', loop + 'p2', files], check=True)
-(files / 'Users').mkdir(); (files / 'Users/photo.jpg').write_bytes(os.urandom(3 << 20)); (files / 'Users/letter.txt').write_text('mine'); subprocess.run(['umount', files], check=True); subprocess.run(['losetup', '-d', loop], check=True); files.rmdir()
+(files / 'People').mkdir(); (files / 'People/photo.jpg').write_bytes(os.urandom(3 << 20)); (files / 'People/letter.txt').write_text('mine'); subprocess.run(['umount', files], check=True); subprocess.run(['losetup', '-d', loop], check=True); files.rmdir()
 win_before = sha(win)
 
 vars0, vars1 = out / 'vars-before.fd', out / 'vars.fd'
@@ -51,8 +51,8 @@ ok "writing to the whole Windows drive is refused too" '! dd if=/dev/zero of=/de
 ok "Windows drive is not mounted" '! lsblk -no MOUNTPOINTS /dev/nvme0n1 | grep -q "[^[:space:]]"'
 ok "it really is an unscrambled Windows section" '[ "$(blkid -p -s TYPE -o value /dev/nvme0n1p2)" = ntfs ]'
 ok "nothing has opened it" '! findmnt -S /dev/nvme0n1p2 && ! findmnt -S /dev/nvme0n1p1'
-mkdir -p /tmp/w; for k in ntfs3 ntfs ntfs-3g; do mount -t $k -o rw /dev/nvme0n1p2 /tmp/w 2>/dev/null && { touch /tmp/w/new /tmp/w/Users/letter.txt 2>/dev/null; echo changed > /tmp/w/Users/letter.txt; rm -f /tmp/w/Users/photo.jpg; sync; umount /tmp/w; } 2>/dev/null; done
-ok "even the administrator, trying to open it for writing, can't change a file" 'mount -t ntfs3 -o ro /dev/nvme0n1p2 /tmp/w && [ "$(cat /tmp/w/Users/letter.txt)" = mine ] && [ -s /tmp/w/Users/photo.jpg ] && [ ! -e /tmp/w/new ]'; umount /tmp/w 2>/dev/null
+mkdir -p /tmp/w; for k in ntfs3 ntfs ntfs-3g; do mount -t $k -o rw /dev/nvme0n1p2 /tmp/w 2>/dev/null && { touch /tmp/w/new /tmp/w/People/letter.txt 2>/dev/null; echo changed > /tmp/w/People/letter.txt; rm -f /tmp/w/People/photo.jpg; sync; umount /tmp/w; } 2>/dev/null; done
+ok "even the administrator, trying to open it for writing, can't change a file" 'mount -t ntfs3 -o ro /dev/nvme0n1p2 /tmp/w && [ "$(cat /tmp/w/People/letter.txt)" = mine ] && [ -s /tmp/w/People/photo.jpg ] && [ ! -e /tmp/w/new ]'; umount /tmp/w 2>/dev/null
 ok "Windows drive is hidden from the desktop" 'udevadm info /dev/nvme0n1p2 | grep -q UDISKS_IGNORE=1'
 ok "the drive Jarvis OS runs from is still writable" 'touch /var/.t && rm /var/.t'
 ok "firmware settings are read-only" 'findmnt -no OPTIONS /sys/firmware/efi/efivars | grep -qw ro'
