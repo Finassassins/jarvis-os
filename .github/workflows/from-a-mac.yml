@@ -1,0 +1,43 @@
+name: From a Mac
+# Can the installer run on the kind of chip a Mac has? Makes a whole drive there, then starts it on the kind of chip the laptop has.
+on:
+  push: { branches: [main], paths: ['scripts/make-disk.sh', '.github/workflows/from-a-mac.yml'] }
+  workflow_dispatch:
+permissions: { contents: read, packages: read, actions: read }
+concurrency: { group: from-a-mac, cancel-in-progress: true }
+jobs:
+  make:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Get ready
+        run: |
+          uname -m; nproc; free -g; df -h /; sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-static podman zstd >/dev/null; cat /proc/sys/fs/binfmt_misc/qemu-x86_64 | head -4; df -h /
+      - name: Fetch Jarvis OS
+        run: time sudo podman pull -q --arch amd64 ghcr.io/finassassins/jarvis-os:latest; df -h /
+      - name: Make the drive
+        run: |
+          mkdir -p "$RUNNER_TEMP/vm"; sudo modprobe -a dm-crypt btrfs vfat || true
+          time (printf 'practice only' | sudo podman run --arch amd64 --rm -i --privileged --pid=host --ipc=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/scripts:/s:ro" -v "$RUNNER_TEMP/vm:/out" \
+            -e JARVIS_TEST_KARGS="console=ttyS0 console=tty0 plymouth.ignore-serial-consoles" ghcr.io/finassassins/jarvis-os:latest bash -c 'uname -m; systemd-detect-virt --vm; openssl x509 -inform der -in /etc/pki/akmods/certs/akmods-ublue.der -out /out/key.crt; exec bash /s/make-disk.sh --image /out/disk.img --size 24G')
+          sudo chmod -R a+r "$RUNNER_TEMP/vm"; du -h "$RUNNER_TEMP/vm/disk.img"; sudo podman rmi -af >/dev/null; cd "$RUNNER_TEMP/vm"; time tar -S -cf - disk.img key.crt | zstd -T0 -1 -q -o ../drive.tar.zst; ls -lh ../drive.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: drive, path: '${{ runner.temp }}/drive.tar.zst', retention-days: 1, compression-level: 0 }
+  start:
+    needs: make
+    runs-on: ubuntu-26.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf python3-virt-firmware zstd
+      - uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - name: Fetch the drive
+        run: gh run download ${{ github.run_id }} -n drive -D "$RUNNER_TEMP" -R ${{ github.repository }}
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Start it with Secure Boot on
+        run: |
+          mkdir "$RUNNER_TEMP/vm"; tar --zstd -xf "$RUNNER_TEMP/drive.tar.zst" -C "$RUNNER_TEMP/vm"; rm "$RUNNER_TEMP/drive.tar.zst"
+          sudo python3 tests/vm-test.py "$RUNNER_TEMP/vm/disk.img" 'practice only' "$RUNNER_TEMP/vm/key.crt" "$RUNNER_TEMP/result"

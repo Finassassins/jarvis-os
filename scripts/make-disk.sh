@@ -50,9 +50,11 @@ for x in "$efi" "$boot" "$root"; do
 done
 
 kargs=(--karg vconsole.keymap=gb)
+# How hard the password is to guess is set here, not measured: on a Mac this runs in slow motion, and measuring would pick a weak setting.
+slow=(--pbkdf argon2id --pbkdf-memory 1048576 --pbkdf-parallel 4 --pbkdf-force-iterations 5)
 if [ $encrypt = 1 ]; then
-  if [ -n "$drive" ]; then echo "Choose your encryption password. If it is ever forgotten there is no way back in."; cryptsetup luksFormat --type luks2 --verify-passphrase --batch-mode "$root"; cryptsetup open "$root" jarvis-new
-  else IFS= read -r pass || [ -n "$pass" ]; printf %s "$pass" | cryptsetup luksFormat --type luks2 --batch-mode "$root" -; printf %s "$pass" | cryptsetup open "$root" jarvis-new -; fi
+  if [ -n "$drive" ]; then echo "Choose your encryption password. If it is ever forgotten there is no way back in."; cryptsetup luksFormat --type luks2 "${slow[@]}" --verify-passphrase --batch-mode "$root"; cryptsetup open "$root" jarvis-new
+  else IFS= read -r pass || [ -n "$pass" ]; printf %s "$pass" | cryptsetup luksFormat --type luks2 "${slow[@]}" --batch-mode "$root" -; printf %s "$pass" | cryptsetup open "$root" jarvis-new -; fi
   kargs+=(--karg "rd.luks.name=$(cryptsetup luksUUID "$root")=jarvis" --karg rd.luks.options=discard); top=/dev/mapper/jarvis-new
 else top=$root; fi
 echo '--- drive opened, formatting'
