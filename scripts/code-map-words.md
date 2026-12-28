@@ -8,6 +8,9 @@
 - **Who answers:** home/assistants.js lists them. home/brain.js is Claude (Jarvis, Friday, Karen, Edith). home/vision.js is the offline one. Ultron and the Mac's tools come from the Mac's own laptop app.
 - **The Mac:** home/maclink.js links up. The Mac then sends its own signed laptop app, which is never in this project, and link/main.js opens it.
 
+- **Files and backup:** home/courier.js keeps a line open to the Mac (home/line.js), with the key link/key.js hands it. home/backup.js locks his files and sends them down it. home/panels.js draws those pages.
+- **Fixing things:** home/doctor.js looks, and holds the only list of fixes it may run. home/game.js is game mode. home/intro.js is the start-up film.
+
 ## Want to change...
 
 - a tile or button: home/index.html, then home/home.js, and home/home.css for looks
