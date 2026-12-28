@@ -1,3 +1,4 @@
-# The installer as it runs on a Mac: ordinary Mac-chip programs. Jarvis OS itself (for the laptop's chip) is fetched straight onto the drive.
+# The installer as it runs on a Mac. It is for the laptop's chip, like Jarvis OS (it refuses to install a system for another chip), so the Mac's
+# small Linux imitates that chip while it runs. It is small: Jarvis OS itself is fetched straight onto the drive and never stored on the Mac.
 FROM quay.io/fedora/fedora-bootc:45
-RUN dnf -y -q install cryptsetup btrfs-progs dosfstools exfatprogs e2fsprogs gdisk openssl shellcheck && dnf clean all
+RUN for x in cryptsetup mkfs.btrfs mkfs.vfat mkfs.ext4 sfdisk blkid lsblk udevadm python3 openssl bootc; do command -v $x >/dev/null || { echo "missing: $x"; exit 1; }; done
