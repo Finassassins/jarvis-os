@@ -22,7 +22,8 @@ else
   n=$all; [ "$("$t/hand-over" --who "$n")" = "$SERIAL" ] || bad "the drive plugged in isn't the one that was agreed ($KIND, serial $SERIAL)"
   [ "$(info "$n" Internal)" = false ] && [ "$(info "$n" Size)" = "$SIZE" ] || bad "the drive's size isn't what was agreed"; check=(--usb-serial "$SERIAL") words=''
 fi
-used=$(for p in $(diskutil list "$n" | grep -oE "${n}s[0-9]+$"); do [ "$(info "$p" Content)" = Apple_APFS ] && info "$p" DiskUUID; done); kinds=$(diskutil list "$n" | sed -nE "s/^ +([1-9][0-9]*): +(.*) [0-9.]+ [KMGT]?B +${n}s[0-9]+\$/\1 \2/p" | sed -E 's/ JARVIS-EFI//; s/ +/ /g; s/ $//' | tr '\n' ',')
+used=$(for p in $(diskutil list "$n" | grep -oE "${n}s[0-9]+$"); do [ "$(info "$p" Content)" = Apple_APFS ] && info "$p" DiskUUID; done)
+kinds=$(for i in 1 2 3 4 5; do info "${n}s$i" Content; done | tr '\n' ',')
 # The Mac can't see these sections' names. The installer reads them itself and refuses unless all four are exactly its own.
 [ -z "$used" ] && [ "$kinds" = "1 Bios Boot Partition,2 EFI,3 Linux Filesystem,4 Linux Filesystem," ] && { used=again; echo "This drive looks like it was stopped halfway last time. If so, it will be started again."; }
 [[ $used =~ ^([0-9A-F-]{36}|again)$ ]] || bad "the drive's main section couldn't be found"

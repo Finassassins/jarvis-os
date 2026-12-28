@@ -33,6 +33,6 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           sw_vers; gh run download ${{ github.run_id }} -p 'small-linux-*' -D l; cp l/*/* mac/hand-over/
-          gunzip -c mac/hand-over/four.gz > four.dmg; n=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage four.dmg | awk 'NR==1{print $1}'); n=${n#/dev/}; diskutil list "$n"; used=''; grep -E '^(kinds=|\[ -z "\$used" \])' "mac/Put Jarvis OS on the SSD.command" > two; [ "$(wc -l < two)" -eq 2 ]; . ./two; echo "kinds: $kinds used: $used"; hdiutil detach "$n"; [ "$used" = again ]
+          gunzip -c mac/hand-over/four.gz > four.dmg; n=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage four.dmg | awk 'NR==1{print $1}'); n=${n#/dev/}; diskutil list "$n"; used=''; info() { diskutil info -plist "$1" | plutil -extract "$2" raw - 2>/dev/null; }; for i in 1 2 3 4 5; do echo "$i: $(info "${n}s$i" Content | cat -v)"; done; grep -E '^(kinds=|\[ -z "\$used" \])' "mac/Put Jarvis OS on the SSD.command" > two; [ "$(wc -l < two)" -eq 2 ]; . ./two || true; echo "kinds: $kinds used: $used"; hdiutil detach "$n"; [ "$used" = again ]
           "./mac/Test the drive hand-over.command" | tee one; AS_ADMIN=1 "./mac/Test the drive hand-over.command" | tee two
           if [ "${{ matrix.on }}" = macos-15-intel ]; then grep -q 'IT WORKS' one && grep -q 'IT WORKS' two; else grep -q 'wrong size is refused' one; fi
