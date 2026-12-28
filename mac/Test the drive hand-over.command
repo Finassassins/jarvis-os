@@ -23,7 +23,8 @@ hdiutil info | grep -q "$t/pretend.dmg" || bad "that isn't the pretend drive, so
 say "Pretend drive: $n, 64 MB"
 run() { "$@" "$t/hand-over" --drive "/dev/r$n" --bytes "${B:-$SIZE}" --serial PRETEND-1 --kernel "$t/kernel" --start "$t/start" --say "console=hvc0 quiet panic=-1 rdinit=/init" </dev/null 2>&1; }
 B=12345 run env | grep -q 'STOPPED: the drive is' && say "ok   a drive of the wrong size is refused" || bad "a wrong size wasn't refused"
-run ${AS_ADMIN:+sudo} > "$t/log" & p=$!; (sleep 120; kill $p 2>/dev/null) & w=$!; wait $p; kill $w 2>/dev/null; tr -d '\r' < "$t/log" | grep -E '^(GUEST|STOPPED)' >> "$out"
+run ${AS_ADMIN:+sudo} > "$t/log" & p=$!; (for _ in $(seq 120); do sleep 1; kill -0 $p 2>/dev/null || exit; done; kill $p) >/dev/null 2>&1 & disown; wait $p
+tr -d '\r' < "$t/log" | grep -E '^(GUEST|STOPPED)' >> "$out"
 g() { tr -d '\r' < "$t/log" | sed -n "s/^GUEST $1=//p"; }
 [ -n "$(g sum)" ] || { tail -15 "$t/log" >> "$out"; bad "the small Linux didn't finish"; }
 ok() { if [ "$2" = "$3" ]; then say "ok   $1"; else say "BAD  $1 (wanted $3, got $2)"; f=1; fi; }; f=0

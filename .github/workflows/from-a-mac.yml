@@ -7,21 +7,23 @@ permissions: { contents: read, packages: read, actions: read }
 concurrency: { group: from-a-mac, cancel-in-progress: true }
 jobs:
   make:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 170
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Get ready
         run: |
           uname -m; nproc; free -g; df -h /; sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc
-          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-static podman zstd >/dev/null; cat /proc/sys/fs/binfmt_misc/qemu-x86_64 | head -4; df -h /
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-binfmt podman zstd >/dev/null || sudo apt-get install -y -qq qemu-user-static podman zstd >/dev/null; dpkg -l | grep -E 'qemu-user|podman ' | cut -c1-90; cat /proc/sys/fs/binfmt_misc/qemu-x86_64 | head -4; df -h /
       - name: Fetch Jarvis OS
         run: time sudo podman pull -q --arch amd64 ghcr.io/finassassins/jarvis-os:latest; df -h /
       - name: Make the drive
         run: |
           mkdir -p "$RUNNER_TEMP/vm"; sudo modprobe -a dm-crypt btrfs vfat || true
           time (printf 'practice only' | sudo podman run --arch amd64 --rm -i --privileged --pid=host --ipc=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/scripts:/s:ro" -v "$RUNNER_TEMP/vm:/out" \
-            -e JARVIS_TEST_KARGS="console=ttyS0 console=tty0 plymouth.ignore-serial-consoles" ghcr.io/finassassins/jarvis-os:latest bash -c 'uname -m; systemd-detect-virt --vm; openssl x509 -inform der -in /etc/pki/akmods/certs/akmods-ublue.der -out /out/key.crt; exec bash /s/make-disk.sh --image /out/disk.img --size 24G')
+            -e JARVIS_TEST_KARGS="console=ttyS0 console=tty0 plymouth.ignore-serial-consoles" ghcr.io/finassassins/jarvis-os:latest bash -c 'uname -m; systemd-detect-virt --vm; openssl x509 -inform der -in /etc/pki/akmods/certs/akmods-ublue.der -out /out/key.crt; exec bash /s/make-disk.sh --image /out/disk.img --size 24G') || {
+            printf 'practice only' | sudo podman run --arch amd64 --rm -i --privileged --pid=host --ipc=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/scripts:/s:ro" -v "$RUNNER_TEMP/vm:/out" \
+              ghcr.io/finassassins/jarvis-os:latest bash -c 'rm -f /out/disk.img; sed "s/^BOOTC_SKIP/QEMU_STRACE=1 &/" /s/make-disk.sh > /tmp/m.sh; exec bash /tmp/m.sh --image /out/disk.img --size 24G' >/tmp/trace 2>&1; tail -60 /tmp/trace | cut -c1-240; exit 1; }
           sudo chmod -R a+r "$RUNNER_TEMP/vm"; du -h "$RUNNER_TEMP/vm/disk.img"; sudo podman rmi -af >/dev/null; cd "$RUNNER_TEMP/vm"; time tar -S -cf - disk.img key.crt | zstd -T0 -1 -q -o ../drive.tar.zst; ls -lh ../drive.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: drive, path: '${{ runner.temp }}/drive.tar.zst', retention-days: 1, compression-level: 0 }
