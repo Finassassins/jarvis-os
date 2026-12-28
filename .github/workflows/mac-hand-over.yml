@@ -1,0 +1,37 @@
+name: Mac hand-over
+# Builds the small Linux and tries the drive hand-over test on a real Mac at GitHub (an Intel one: their newer ones can't start another system inside).
+on:
+  push: { branches: [main], paths: ['mac/**', '.github/workflows/mac-hand-over.yml'] }
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: mac-hand-over, cancel-in-progress: true }
+jobs:
+  linux:
+    strategy: { matrix: { include: [{ on: ubuntu-24.04-arm, as: arm64 }, { on: ubuntu-24.04, as: x86_64 }] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Put the small Linux together
+        run: |
+          sudo apt-get update -qq; mkdir w out root; cd w
+          k=$(apt-cache depends linux-image-virtual | grep -oE 'linux-image-[0-9][^ ]*' | head -1); echo "$k"; apt-get download -qq "$k" busybox-static
+          for d in *.deb; do dpkg-deb -x "$d" x; done; cp x/boot/vmlinuz-* ../k; cd ..
+          file k; if gzip -t k 2>/dev/null; then gunzip -c < k > k2; else cp k k2; fi; gzip -9 -n < k2 > "out/kernel-${{ matrix.as }}.gz"
+          mkdir -p root/bin; cp "$(find w/x -type f -name busybox | head -1)" root/bin/busybox; install -m755 mac/hand-over/test-guest.sh root/init
+          (cd root && find . | cpio -o -H newc --quiet | gzip -9 -n) > "out/start-${{ matrix.as }}.gz"; ls -l out; sha256sum out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'small-linux-${{ matrix.as }}', path: out, retention-days: 7 }
+  mac:
+    needs: linux
+    strategy: { fail-fast: false, matrix: { on: [macos-15-intel, macos-26] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The test, as a person would run it, then as the administrator
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sw_vers; gh run download ${{ github.run_id }} -p 'small-linux-*' -D l; cp l/*/* mac/hand-over/
+          "./mac/Test the drive hand-over.command" | tee one; AS_ADMIN=1 "./mac/Test the drive hand-over.command" | tee two
+          if [ "${{ matrix.on }}" = macos-15-intel ]; then grep -q 'IT WORKS' one && grep -q 'IT WORKS' two; else grep -q 'wrong size is refused' one; fi

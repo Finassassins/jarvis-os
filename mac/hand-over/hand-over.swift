@@ -1,0 +1,46 @@
+// Starts a small Linux on the Mac and gives it exactly one whole drive. Uses only what macOS already has (Virtualization).
+// hand-over --drive /dev/rdiskN --bytes SIZE --serial NAME --kernel FILE --start FILE --say "KERNEL WORDS" [--system FILE] [--internet] [--memory MB]
+// Started with sudo, it opens the drive as the administrator and then goes back to being the ordinary person before anything else runs.
+import Foundation
+import Virtualization
+
+func stop(_ why: String) -> Never { FileHandle.standardError.write("STOPPED: \(why)\n".data(using: .utf8)!); exit(1) }
+var given: [String: String] = [:], words = Array(CommandLine.arguments.dropFirst())
+while !words.isEmpty { let k = words.removeFirst(); if k == "--internet" { given[k] = "yes" } else if words.isEmpty { stop("\(k) needs something after it") } else { given[k] = words.removeFirst() } }
+func need(_ k: String) -> String { guard let v = given[k] else { stop("\(k) is missing") }; return v }
+
+let path = need("--drive"); guard path.range(of: "^/dev/rdisk[0-9]+$", options: .regularExpression) != nil else { stop("\(path) is not a whole drive") }
+guard let bytes = UInt64(need("--bytes")) else { stop("--bytes has to be a number") }
+// EXLOCK: nobody else may have it open. macOS itself refuses this while any part of the drive is still mounted.
+let fd = open(path, O_RDWR | O_EXLOCK | O_NONBLOCK); if fd < 0 { stop("the drive could not be opened: \(String(cString: strerror(errno)))") }
+_ = fcntl(fd, F_SETFL, 0)
+var size: UInt32 = 0, count: UInt64 = 0   // DKIOCGETBLOCKSIZE and DKIOCGETBLOCKCOUNT
+guard ioctl(fd, 0x40046418, &size) == 0, ioctl(fd, 0x40086419, &count) == 0 else { stop("the drive's size could not be read") }
+guard UInt64(size) * count == bytes else { stop("the drive is \(UInt64(size) * count) bytes, not \(bytes)") }
+if geteuid() == 0, let u = ProcessInfo.processInfo.environment["SUDO_UID"].flatMap({ UInt32($0) }), let g = ProcessInfo.processInfo.environment["SUDO_GID"].flatMap({ UInt32($0) }), u != 0 {
+    guard setgroups(0, nil) == 0, setgid(g) == 0, setuid(u) == 0, setuid(0) != 0 else { stop("could not go back to being an ordinary person") }
+}
+
+let c = VZVirtualMachineConfiguration(); let boot = VZLinuxBootLoader(kernelURL: URL(fileURLWithPath: need("--kernel")))
+boot.initialRamdiskURL = URL(fileURLWithPath: need("--start")); boot.commandLine = need("--say"); c.bootLoader = boot
+c.cpuCount = max(VZVirtualMachineConfiguration.minimumAllowedCPUCount, min(ProcessInfo.processInfo.processorCount, VZVirtualMachineConfiguration.maximumAllowedCPUCount))
+c.memorySize = (UInt64(given["--memory"] ?? "") ?? 1024) << 20
+let line = VZVirtioConsoleDeviceSerialPortConfiguration(); line.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: .standardInput, fileHandleForWriting: .standardOutput); c.serialPorts = [line]
+c.entropyDevices = [VZVirtioEntropyDeviceConfiguration()]
+let drive = VZVirtioBlockDeviceConfiguration(attachment: try VZDiskBlockDeviceStorageDeviceAttachment(fileHandle: FileHandle(fileDescriptor: fd, closeOnDealloc: false), readOnly: false, synchronizationMode: .full))
+let serial = need("--serial"); do { try VZVirtioBlockDeviceConfiguration.validateBlockDeviceIdentifier(serial) } catch { stop("that serial can't be used: \(error.localizedDescription)") }
+drive.blockDeviceIdentifier = serial; c.storageDevices = [drive]
+if let s = given["--system"] { let d = VZVirtioBlockDeviceConfiguration(attachment: try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: s), readOnly: false)); d.blockDeviceIdentifier = "helper"; c.storageDevices.append(d) }
+if given["--internet"] != nil { let n = VZVirtioNetworkDeviceConfiguration(); n.attachment = VZNATNetworkDeviceAttachment(); c.networkDevices = [n] }
+do { try c.validate() } catch { stop("macOS won't start this: \(error.localizedDescription)") }
+
+var before = termios(); let typing = tcgetattr(STDIN_FILENO, &before) == 0
+func tidy() { if typing { tcsetattr(STDIN_FILENO, TCSANOW, &before) }; fsync(fd); close(fd) }
+class Watch: NSObject, VZVirtualMachineDelegate {
+    func guestDidStop(_ m: VZVirtualMachine) { tidy(); exit(0) }
+    func virtualMachine(_ m: VZVirtualMachine, didStopWithError e: Error) { tidy(); stop("the small Linux stopped: \(e.localizedDescription)") }
+}
+let watch = Watch(), machine = VZVirtualMachine(configuration: c); machine.delegate = watch
+if typing { var raw = before; raw.c_iflag &= ~tcflag_t(ICRNL); raw.c_lflag &= ~tcflag_t(ICANON | ECHO); tcsetattr(STDIN_FILENO, TCSANOW, &raw) }
+machine.start { if case .failure(let e) = $0 { tidy(); stop("the small Linux didn't start: \(e.localizedDescription)") } }
+RunLoop.main.run()
