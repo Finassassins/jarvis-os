@@ -3,9 +3,18 @@ name: Mac helper
 on:
   push: { branches: [main, mac-installer], paths: ['.github/workflows/mac-helper.yml'] }
 permissions: { contents: write, actions: read }
-env: { RUN: '52307376337', SUM: 16f43bb709226c290ae0d7dde1327dfdb4ee77d676a561dc277639a4f688b6a4 }
+env: { RUN: '52318247632', SUM: 7c6a24d913fc84447c0a17aa91dd4e31c72b58937f648ca756dfa1b19f166b68 }
 jobs:
+  questions:   # on a Mac's kind of chip, with the laptop's imitated, as on his Mac
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-binfmt podman >/dev/null
+          sudo podman run --arch amd64 --rm -v "$PWD:/p:ro" ghcr.io/finassassins/jarvis-os@sha256:9fedbd1d352d7b1444fc10a8514825f96b238314be7dd424cdec1e63ed0021a5 bash -c 'uname -m; python3 /p/tests/ask.test.py'
   release:
+    needs: questions
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
