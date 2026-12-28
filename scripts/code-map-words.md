@@ -1,0 +1,29 @@
+## How it fits together
+
+- **Making it:** Containerfile takes Bazzite (Fedora with games and the Nvidia driver) and runs build/build.sh. That copies in files/, home/ and link/. image-check then stops the build if anything is missing or unsafe.
+- **Every upload to main** is built and started on GitHub in a practice computer (tests/vm-test.py). Only if everything passes does scripts/save.sh save it and have GitHub vouch for it. The laptop refuses any version without that.
+- **Putting it on a drive:** scripts/make-disk.sh asks scripts/look-at-drive.py if the drive is safe to wipe, then lays it out, encrypts it and installs. From the Mac, mac/hand-over gives one whole drive to a small Linux that runs it.
+- **On the laptop:** home/main.js opens home/index.html. The page can only ask for what is listed in home/preload.js. home/system.js does the laptop things (WiFi, battery, keyboard light, lock, open apps).
+- **Talking:** home/talk.js decides whose turn it is. home/ears.js listens and home/mouth.js speaks, each in its own process. home/words.js knows the names and how to say things.
+- **Who answers:** home/assistants.js lists them. home/brain.js is Claude (Jarvis, Friday, Karen, Edith). home/vision.js is the offline one. Ultron and the Mac's tools come from the Mac's own laptop app.
+- **The Mac:** home/maclink.js links up. The Mac then sends its own signed laptop app, which is never in this project, and link/main.js opens it.
+
+## Want to change...
+
+- a tile or button: home/index.html, then home/home.js, and home/home.css for looks
+- what a button may do on the laptop: home/preload.js, home/main.js and home/system.js, all three
+- an assistant's name, colour, model or voice: home/assistants.js; how a name is heard: home/words.js
+- what Vision can do: TOOLS and "do" in home/vision.js. Never deleting, sending or buying
+- the check-up: home/checkup.js (what is checked) and home/checkup-screen.js (the page)
+- which drives can be wiped: scripts/look-at-drive.py, then add a case to tests/make-disk.test.sh for it
+- a desktop setting: files/etc/dconf/...; an app built in: build/build.sh
+- how updates are checked: files/usr/libexec/jarvis-os/update and scripts/save.sh, together
+
+## Traps
+
+- Windows' drive is locked in three places: the udev rule, guard-drive and the installer. Never loosen one because another is there.
+- Secure Boot stays on. The trust key is added by hand on the first start.
+- The voice engines and models are pinned by fingerprint (build/build.sh, home/parts.js). A new version needs a new fingerprint.
+- The installer has to be for the laptop's chip even when it runs on the Mac, so the Mac's small Linux imitates it. That needs a new imitator (QEMU 10; version 8 crashed) and its own /dev/shm.
+- No battery, WiFi, Bluetooth or Nvidia card exists in the practice computer. Only the check-up on the real laptop can prove those.
+- A full test run takes about 50 minutes, and a new upload stops the one before it.

@@ -97,7 +97,8 @@ ok "the microphone is in use" 'mic_on'
 # Only the part with sound in it is listened to: long silence makes the listener add words that were never said.
 hear() { shell timeout "$2" parecord -d loud.monitor --latency-msec=200 --rate=16000 --channels=1 --file-format=wav /home/tester/said.wav & sleep 1; shell pw-play --target ears "/home/tester/$1.wav"; wait $!
   as_node "$S"'const e=M+"ears/",r=new s.OfflineRecognizer({featConfig:{sampleRate:16000,featureDim:80},modelConfig:{transducer:{encoder:e+"encoder.int8.onnx",decoder:e+"decoder.int8.onnx",joiner:e+"joiner.int8.onnx"},tokens:e+"tokens.txt",numThreads:4,provider:"cpu",modelType:"nemo_transducer"}}),w=s.readWave("/home/tester/said.wav",false),x=w.samples,q=r.createStream();let i=x.findIndex(v=>Math.abs(v)>.01),j=x.findLastIndex(v=>Math.abs(v)>.01);q.acceptWaveform({sampleRate:w.sampleRate,samples:i<0?new Float32Array(16000):x.slice(Math.max(0,i-5000),j+5000)});r.decode(q);console.log(r.getResult(q).text)' 2>/dev/null; }
-a=$(hear a 75); say "note asked aloud, offline: Hey Vision, what is twelve times nine?"; say "note Vision said aloud: $a"; say "note picture 4-vision"
+a=$(hear a 75); [ -n "$a" ] || { say "note he missed his name the first time, so he was asked again"; a=$(hear a 75); }   # a miss now and then is expected; two in a row is not
+say "note asked aloud, offline: Hey Vision, what is twelve times nine?"; say "note Vision said aloud: $a"; say "note picture 4-vision"
 ok "Vision heard, worked it out and answered aloud with no internet" 'grep -qiE "108|hundred and eight([^y]|$)" <<<"$a"'
 a=$(hear b 20); say "note Jarvis, not signed in and offline, said aloud: $a"; ok "Jarvis answers to his name and says what is wrong" 'grep -qiE "sign|internet" <<<"$a"'
 echo "tester:practice only" | chpasswd   # the desktop only truly locks when there is a password

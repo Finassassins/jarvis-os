@@ -4,6 +4,7 @@
 #   make-disk.sh --drive /dev/sdX --serial SERIAL --bytes SIZE          a real USB drive: asks, and the user types the password
 #        --used-drive UUID  the one used Mac drive its owner was shown (name and size) and said yes to; UUID is its Mac section's own
 #        --emulator-drive   the same, for a USB drive that an emulator is showing as a virtual one (only works inside an emulator)
+# From a Mac: mac/installer runs this with JARVIS_SOURCE=docker://..., so Jarvis OS is fetched straight onto the drive (see from-a-mac.yml).
 # The container needs --privileged --pid=host --ipc=host and the host's /dev and /run/udev, or opening the encrypted drive waits forever.
 # The encryption key is made fresh on the drive itself every time. It is never copied from anywhere.
 set -euo pipefail
@@ -66,7 +67,8 @@ echo '--- copying Jarvis OS'
 BOOTC_SKIP_SELINUX_HOST_CHECK=1 bootc install to-filesystem --generic-image --skip-fetch-check ${src:+--source-imgref "$src"} ${JARVIS_UPDATES_FROM:+--target-imgref "$JARVIS_UPDATES_FROM"} \
   --root-mount-spec "UUID=$(u "$top")" --boot-mount-spec "UUID=$(u "$boot")" --karg rw --karg rootflags=compress=zstd:1 "${kargs[@]}" /target
 # The trust key goes on the start-up section, so it can be added from the laptop's blue key screen with Secure Boot left on.
-install -Dm644 /etc/pki/akmods/certs/akmods-ublue.der /target/boot/efi/JARVIS-TRUST-KEY.der
+key=$(find /target/ostree/deploy/*/deploy/*.0/etc/pki/akmods/certs -name akmods-ublue.der | head -1); [ -s "$key" ] || stop "the trust key isn't in the system that was installed"
+install -Dm644 "$key" /target/boot/efi/JARVIS-TRUST-KEY.der
 grep -q trust-key /target/boot/grub2/grub.cfg || stop "the start-up menu is missing the trust key choice"
 find /target/boot/efi -iname 'fb*.efi' | grep -q . && stop "a start-up file that changes the laptop's list got onto the drive"
 echo "--- start-up files on the drive"; (cd /target/boot/efi && find . -type f | sort); sync; echo "Done."
