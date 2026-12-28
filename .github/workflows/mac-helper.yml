@@ -1,0 +1,16 @@
+name: Mac helper
+# Puts the Apple-chip small Linux from a finished "Mac installer" run where the Mac can fetch it. The Mac checks its fingerprint.
+on:
+  push: { branches: [main, mac-installer], paths: ['.github/workflows/mac-helper.yml'] }
+permissions: { contents: write, actions: read }
+env: { RUN: '52307376337', SUM: 16f43bb709226c290ae0d7dde1327dfdb4ee77d676a561dc277639a4f688b6a4 }
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          for i in $(seq 60); do c=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[]|select(.name=="quick").conclusion'); [ "$c" = success ] && break; [ "$c" = failure ] && exit 1; sleep 20; done; [ "$c" = success ]
+          gh run download "$RUN" -n helper-arm64; echo "$SUM  helper-arm64.tar" | sha256sum -c
+          gh release create "mac-helper-$RUN" helper-arm64.tar --prerelease --target "$GITHUB_SHA" -t "Mac helper" -n "The small Linux a Mac starts to put Jarvis OS on a drive. Ubuntu packages plus scripts/ and mac/installer/. sha256 $SUM"
