@@ -49,11 +49,15 @@ function update(file = '/run/jarvis-os/update.json') {
 const updater = (what) => start('systemctl', ['start', '--no-block', '--no-ask-password', `jarvis-os-update@${what}.service`]);
 
 const start = (cmd, args = []) => new Promise((ok) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => ok(false)); p.on('spawn', () => { p.unref(); ok(true); }); });
+const reportFile = () => path.join(os.homedir(), 'Jarvis OS report.txt');
+/** The next few hours, in a few words, from the Mac's own weather page. */
+function outside(w, now = new Date()) { try { const h = w.hours.filter((x) => { const d = new Date(x.t) - now; return d > -3600000 && d < 6 * 3600000; }); if (!h.length || !Number.isFinite(h[0].temp)) return null; const wet = h.find((x) => x.rain >= 50); return { temp: h[0].temp, text: `${h[0].temp}° outside${!wet ? '' : wet === h[0] ? ', and rain' : `, rain likely from ${new Date(wet.t).toLocaleTimeString('en-GB', { hour: 'numeric', hour12: true }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ' ' + a.toLowerCase() + 'm')}`}.` }; } catch { return null; } }
 const LINK = process.env.JARVIS_LINK_DIR || path.join(__dirname, '..', 'link');   // see link/main.js
 const ACTIONS = {
   steam: () => start('steam'), web: () => start('xdg-open', ['https://www.google.com']), files: () => start('nautilus', ['--new-window']), settings: () => start('gnome-control-center'),
   // Tiles that live on the Mac open its laptop app at the right tool.
   ...Object.fromEntries(['mac', 'pictures', '3d', 'library', 'maps', 'trading', 'ultron'].map((t) => [t, () => (linkApp() ? start(process.execPath, [LINK, `--open=${t}`]) : Promise.resolve(false))])),
+  inbox: () => { const d = path.join(os.homedir(), 'From Mac'); fs.mkdirSync(d, { recursive: true }); return start('nautilus', ['--new-window', d]); }, report: () => start('xdg-open', [reportFile()]),
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
   sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
   check: () => updater('check'), install: () => updater('install'),
@@ -72,4 +76,4 @@ async function status() {
   const host = macAddress(), [net, mac, inn] = await Promise.all([wifi(), reach(host), signedIn()]); if (host && !mac) moved(host);
   return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
-module.exports = { status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };

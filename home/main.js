@@ -1,5 +1,5 @@
-const { app, BrowserWindow, ipcMain, session, Notification } = require('electron');
-const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup');
+const { app, BrowserWindow, ipcMain, session, Notification, dialog } = require('electron');
+const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game } = require('./game'), doctor = require('./doctor'), fs = require('fs'), os = require('os');
 app.setName('jarvis-home');
 const PICTURE = process.env.JARVIS_HOME_PICTURE || '';   // used by the tests: save a picture of the screen, then close
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -22,8 +22,22 @@ app.whenReady().then(() => {
   ipcMain.handle('assistants', (e) => (mine(e) ? list.map(({ id, name, color, tier, where }) => ({ id, name, color, tier, where })) : []));
   ipcMain.handle('check', (e, id) => (mine(e) ? checkup.one(String(id)) : null)); ipcMain.handle('check-light', (e) => (mine(e) ? checkup.light() : false)); ipcMain.handle('check-keep', (e, all) => (mine(e) ? checkup.keep(all) : null)); ipcMain.handle('check-last', (e) => (mine(e) ? { auto: checkup.AUTO, hand: checkup.HAND, last: checkup.last() } : null));
   ipcMain.handle('check-mic', (e) => { if (mine(e)) micUntil = Date.now() + 8000; });
+  // Files to and from the Mac, and the backup that uses the same line.
+  let weather = null; const courier = new Courier({ on: (v) => { tell('files', v); tell('backup', backup.view()); }, arrived: (f) => { const n = new Notification({ title: 'From the Mac', body: `${path.basename(f)} is in “From Mac”.` }); n.on('click', () => sys.ACTIONS.inbox()); n.show(); },
+    ready: () => { setTimeout(() => backup.maybe(), 60000); courier.line.weather().then((w) => { weather = sys.outside(w); }, () => {}); } }), backup = new Backup({ courier, on: (v) => tell('backup', v) });
+  const files = (l) => courier.send((Array.isArray(l) ? l : []).map(String).filter((f) => { try { return path.isAbsolute(f) && fs.statSync(f).isFile(); } catch { return false; } }).slice(0, 50));
+  ipcMain.handle('files', (e) => (mine(e) ? courier.view() : null)); ipcMain.handle('fetch-file', (e, n) => (mine(e) ? courier.fetch(String(n)).then(path.basename) : null)); ipcMain.handle('drop-files', async (e, l) => { if (!mine(e)) return []; const s = await files(l); if (!s.length) throw new Error('Only files can be sent, not folders.'); return s; });
+  ipcMain.handle('send-files', async (e) => { if (!mine(e)) return []; const r = await dialog.showOpenDialog(win, { title: 'Send to the Mac', buttonLabel: 'Send', defaultPath: os.homedir(), properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : files(r.filePaths); });
+  ipcMain.handle('backup', (e) => (mine(e) ? backup.view() : null)); ipcMain.handle('backup-set', (e, p) => (mine(e) ? backup.setUp(String(p)) : null)); ipcMain.handle('backup-now', (e) => (mine(e) ? backup.now().then(() => true) : null)); ipcMain.handle('backup-bring', (e, n, p) => (mine(e) ? backup.bring(String(n), String(p)) : null));
+  // Fixing a problem, and game mode.
+  const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) });
+  ipcMain.handle('problems', (e) => (mine(e) ? doctor.TITLES : {})); ipcMain.handle('problem', (e, t) => (mine(e) ? doctor.match(String(t)) : '')); ipcMain.handle('look', (e, id) => (mine(e) ? doctor.look(String(id)) : null)); ipcMain.handle('fix', (e, id) => (mine(e) ? doctor.fix(String(id), { rest: () => vision.end() }) : null));
+  ipcMain.handle('report', async (e) => { if (!mine(e)) return null; const f = sys.reportFile(); fs.writeFileSync(f, await doctor.report(), { mode: 0o600 }); try { return { sent: true, name: (await courier.send([f]))[0] }; } catch { return { sent: false }; } });
+  ipcMain.handle('game', (e, on) => (mine(e) ? (on === true ? game.start() : game.stop()) : null));
+  // The start-up film: once for each time he logs in.
+  ipcMain.handle('intro', (e) => { if (!mine(e) || PICTURE) return false; try { fs.writeFileSync(path.join(process.env.XDG_RUNTIME_DIR || '', 'jarvis-seen-intro'), '', { flag: 'wx' }); return true; } catch { return false; } });
   let getting = null;   // fetching Vision's model
-  ipcMain.handle('status', async (e) => (mine(e) ? { ...await sys.status(), voice: talk.view(), vision: { ready: vision.ready(), getting, bytes: parts.total('vision') } } : null));
+  ipcMain.handle('status', async (e) => (mine(e) ? { ...await sys.status(), game: game.on, weather, voice: talk.view(), vision: { ready: vision.ready(), getting, bytes: parts.total('vision') } } : null));
   ipcMain.handle('voice', (e, on) => { if (mine(e)) talk.turnOn(on === true); }); ipcMain.on('sound', (e, x) => { if (mine(e)) talk.hear(x); }); ipcMain.on('played', (e, t) => { if (mine(e)) talk.played(t); }); ipcMain.on('tell', (e, t) => { if (mine(e)) talk.tell(t); });
   ipcMain.handle('get-vision', async (e) => { if (!mine(e) || getting !== null) return; getting = 0; let at = 0; const on = (x) => tell('part', x); try { await parts.get('vision', (d, all) => { getting = d / all; if (Date.now() - at > 500) { at = Date.now(); on({ part: getting }); } }); on({ done: true }); } catch (x) { on({ why: x.message }); } finally { getting = null; } });
   ipcMain.handle('act', (e, what) => (mine(e) && Object.hasOwn(sys.ACTIONS, what) ? sys.ACTIONS[what]() : false));
@@ -38,7 +52,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('link-same', (e, same) => { if (mine(e) && linker) linker.confirm(same === true); }); ipcMain.on('link-stop', (e) => { if (mine(e)) endLink(); });
   ipcMain.on('stop', quiet); ipcMain.on('fresh', (e, id) => (id === 'vision' ? vision.fresh() : brain.fresh(String(id))));
-  app.on('will-quit', () => { vision.end(); talk.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); } });
+  app.on('will-quit', () => { vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); courier.start(); game.tidy(); setInterval(() => backup.maybe(), 1800000); } });
   // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
   if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');

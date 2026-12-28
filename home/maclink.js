@@ -34,7 +34,7 @@ async function find({ last = '', port = PORT, near = mine(), ms = 1200 } = {}) {
 
 /** One sealed conversation with the Mac. on(state, extra) says how it's going: hello, code, confirm, fetching, done, or stopped with a reason. */
 class Linker {
-  constructor({ host, port = PORT, home, name = 'Jarvis OS laptop', on = () => {} }) { Object.assign(this, { host, port, name, on, at: places(home), over: false }); this.me = identity(this.at.link); }
+  constructor({ host, port = PORT, home, name = 'Jarvis OS laptop', on = () => {}, me }) { Object.assign(this, { host, port, name, on, at: places(home), over: false }); this.me = me || identity(this.at.link); }
   start() {
     const e = C.createECDH(CURVE); e.generateKeys(); this.eph = e; this.ephPub = e.getPublicKey('base64'); this.step = 0; this.buf = Buffer.alloc(0); this.max = SMALL; this.out = 0; this.in = 0;
     const s = this.sock = net.connect({ host: this.host, port: this.port }); s.setNoDelay(true); s.setTimeout(15000, () => { if (this.step < 2) this.stop('The Mac did not answer.'); });
@@ -60,8 +60,10 @@ class Linker {
       if (o.t !== 'prove' || !verify(this.macPub, `jarvis-laptop-auth|mac|${this.rec}`, o.sig)) return this.stop('It could not prove it was the Mac. Nothing was sent to it.');
       this.step = 2; this.beat = setInterval(() => this.send({ t: 'ping' }), 20000);
       if (o.paired && this.me.mac === this.macPub) return this.fetch();
+      if (this.linkedOnly) return this.stop('The Mac has forgotten this laptop. Press Link the Mac.');
       this.n = C.randomBytes(16).toString('hex'); this.on('hello', {}); return this.send({ t: 'pair', c: sha(`jarvis-laptop-promise|${this.rec}|${this.n}`) });
     }
+    if (this.linkedOnly) return this.other(o);
     if (o.t === 'pair') {
       if (o.state === 'commit' && !this.code && /^[0-9a-f]{32}$/.test(o.n || '')) { this.code = six(parseInt(sha(`jarvis-laptop-pair-2|${this.rec}|${this.n}|${o.n}`).slice(0, 12), 16)); return this.send({ t: 'pair', n: this.n }); }
       if (o.state === 'asked' && this.code) { this.asked = true; return this.on('code', { code: this.code }); }
@@ -91,4 +93,4 @@ class Linker {
     fs.rmSync(d, { recursive: true, force: true }); fs.renameSync(tmp, d); this.over = true; clearTimeout(this.limit); clearInterval(this.beat); this.sock.destroy(); this.on('done', { version: m.version });
   }
 }
-module.exports = { Linker, find, mine, places, load, newer, PORT };
+module.exports = { Linker, identity, find, mine, places, load, newer, PORT };
