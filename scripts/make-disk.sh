@@ -14,7 +14,7 @@ image='' drive='' size=24G serial='' bytes='' used='' again=0 virtual=0 encrypt=
 while [ $# -gt 0 ]; do case $1 in --image) image=$2; shift 2;; --drive) drive=$2; shift 2;; --size) size=$2; shift 2;; --serial) serial=$2; shift 2;; --bytes) bytes=$2; shift 2;; --used-drive) used=${2:?}; shift 2;; --again) again=1; shift;; --emulator-drive) virtual=1; shift;; --no-encryption) encrypt=0; shift;; *) echo "unknown: $1"; exit 2;; esac; done
 stop() { echo "STOPPED: $*" >&2; exit 1; }
 trap 'echo "STOPPED at line $LINENO: $BASH_COMMAND" >&2' ERR
-loops=(); cleanup() { set +e; umount -R /target 2>/dev/null; [ $encrypt = 1 ] && cryptsetup close jarvis-new 2>/dev/null; for l in "${loops[@]}"; do losetup -d "$l"; done; }; trap cleanup EXIT
+loops=(); ticker=''; cleanup() { set +e; [ -n "$ticker" ] && kill "$ticker" 2>/dev/null; umount -R /target 2>/dev/null; [ $encrypt = 1 ] && cryptsetup close jarvis-new 2>/dev/null; for l in "${loops[@]}"; do losetup -d "$l"; done; }; trap cleanup EXIT
 
 if [ -n "$drive" ]; then
   [ $encrypt = 1 ] || stop "a real drive is always encrypted"
@@ -70,8 +70,11 @@ mkdir -p /target; mount -o compress=zstd:1 "$top" /target; mkdir /target/boot; m
 u() { blkid -s UUID -o value "$1"; }
 for k in ${JARVIS_TEST_KARGS:-}; do kargs+=(--karg "$k"); done
 echo '--- copying Jarvis OS'
+written() { df -k --output=used /target | awk 'NR==2{printf "%.1f", $1/1e6}'; }
+( began=$SECONDS; while sleep 30; do echo "    still going: $(written) GB written, $(((SECONDS - began) / 60)) minutes in"; done ) & ticker=$!
 BOOTC_SKIP_SELINUX_HOST_CHECK=1 bootc install to-filesystem --generic-image --skip-fetch-check ${src:+--source-imgref "$src"} ${JARVIS_UPDATES_FROM:+--target-imgref "$JARVIS_UPDATES_FROM"} \
   --root-mount-spec "UUID=$(u "$top")" --boot-mount-spec "UUID=$(u "$boot")" --karg rw --karg rootflags=compress=zstd:1 "${kargs[@]}" /target
+kill "$ticker" 2>/dev/null || true; echo "    all copied: $(written) GB"
 # The trust key goes on the start-up section, so it can be added from the laptop's blue key screen with Secure Boot left on.
 key=$(find /target/ostree/deploy/*/deploy/*.0/etc/pki/akmods/certs -name akmods-ublue.der | head -1); [ -s "$key" ] || stop "the trust key isn't in the system that was installed"
 install -Dm644 "$key" /target/boot/efi/JARVIS-TRUST-KEY.der

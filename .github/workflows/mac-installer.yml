@@ -45,7 +45,7 @@ jobs:
           U=11111111-2222-3333-4444-555555555555; truncate -s 40G d.img; printf '%s\n' 'label: gpt' 'size=200MiB, type=uefi' "type=7C3457EF-0000-11AA-AA11-00306543ECAC, uuid=$U" | sfdisk -q d.img
           l=$(sudo losetup -fP --show d.img); sudo mkfs.vfat -F32 -n EFI "${l}p1" >/dev/null; sudo python3 tests/pretend-apfs.py "${l}p2"; sudo losetup -d "$l"
           cat > go <<'G'
-          exec qemu-system-x86_64 -accel kvm -cpu host -smp 4 -m 6144 -display none -no-reboot -kernel h/kernel -append "$SAY console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false systemd.tty.term.hvc0=dumb systemd.tty.rows.hvc0=30 systemd.tty.columns.hvc0=100 panic=-1 jarvis.copy=$COPY jarvis.with=$WITH jarvis.practice" \
+          exec qemu-system-x86_64 -accel kvm -cpu host -smp 4 -m 6144 -display none -no-reboot -kernel h/kernel -append "$SAY console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false systemd.tty.term.hvc0=dumb systemd.tty.rows.hvc0=30 systemd.tty.columns.hvc0=100 systemd.tty.term.console=dumb systemd.tty.rows.console=30 systemd.tty.columns.console=100 panic=-1 jarvis.copy=$COPY jarvis.with=$WITH jarvis.practice" \
             -drive file=d.img,format=raw,if=none,id=a,cache=unsafe -device virtio-blk-pci,drive=a,serial=PRETEND-1 -drive file=h/system.img,format=raw,if=none,id=b,cache=unsafe -device virtio-blk-pci,drive=b,serial=helper \
             -nic user,model=virtio-net-pci -device virtio-serial-pci -chardev stdio,id=c,signal=off -device virtconsole,chardev=c
           G

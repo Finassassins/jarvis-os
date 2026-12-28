@@ -36,7 +36,7 @@ tar -xf "$h" -C "$t" && gunzip "$t/kernel.gz" "$t/system.img.gz" && dd if=/dev/z
 diskutil unmountDisk "$n" || bad "the drive is in use. Close anything using it and run this again"
 echo "Your Mac will ask for your Mac password. Nothing shows while you type it."
 sudo "$t/hand-over" --drive "/dev/r$n" --bytes "$SIZE" --serial "$SERIAL" ${check[@]+"${check[@]}"} --kernel "$t/kernel" --system "$t/system.img" --internet --memory 6144 \
-  --say "console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false systemd.tty.term.hvc0=dumb systemd.tty.rows.hvc0=30 systemd.tty.columns.hvc0=100 jarvis.used=$used jarvis.copy=$COPY jarvis.with=$WITH $words" | tee "$t/log"
+  --say "console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false systemd.tty.term.hvc0=dumb systemd.tty.rows.hvc0=30 systemd.tty.columns.hvc0=100 systemd.tty.term.console=dumb systemd.tty.rows.console=30 systemd.tty.columns.console=100 jarvis.used=$used jarvis.copy=$COPY jarvis.with=$WITH $words" | tee "$t/log"
 tr -d '\r' < "$t/log" > /tmp/jarvis-last.log   # what was on the screen; passwords never are
 tr -d '\r' < "$t/log" | grep -q '^JARVIS-RESULT: done$' || bad "it didn't finish"
 [ -n "${JARVIS_PRETEND:-}" ] || { rm -rf "$f"; diskutil eject "$n"; }; echo; echo "JARVIS OS IS ON THE DRIVE."
