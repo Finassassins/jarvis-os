@@ -21,7 +21,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/vm" s; sudo modprobe -a dm-crypt btrfs vfat || true
           cp scripts/* s/; sed -i 's#Dm644 /etc/pki/akmods/certs/akmods-ublue.der#Dm644 /target/ostree/deploy/*/deploy/*.0/etc/pki/akmods/certs/akmods-ublue.der#' s/make-disk.sh; grep -c 'target/ostree/deploy' s/make-disk.sh
-          time (printf 'practice only' | sudo podman run --arch amd64 --rm -i --privileged --pid=host --ipc=host --net=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v "$PWD/s:/s:ro" -v "$RUNNER_TEMP/vm:/out" \
+          time (printf 'practice only' | sudo podman run --arch amd64 --rm -i --privileged --pid=host --ipc=host --net=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /var/tmp:/var/tmp -v "$PWD/s:/s:ro" -v "$RUNNER_TEMP/vm:/out" \
             -e JARVIS_SOURCE=docker://ghcr.io/finassassins/jarvis-os:latest -e JARVIS_TEST_KARGS="console=ttyS0 console=tty0 plymouth.ignore-serial-consoles" localhost/installer bash /s/make-disk.sh --image /out/disk.img --size 24G)
           sudo bash -c 'set -e; cd "$0"; l=$(losetup -fP --show disk.img); mkdir -p /b; mount -o ro ${l}p3 /b; mount -o ro ${l}p2 /b/efi; cat /b/loader/entries/*.conf; openssl x509 -inform der -in /b/efi/JARVIS-TRUST-KEY.der -out key.crt; umount -R /b; losetup -d $l' "$RUNNER_TEMP/vm"
           sudo chmod -R a+r "$RUNNER_TEMP/vm"; du -h "$RUNNER_TEMP/vm/disk.img"; sudo podman rmi -af >/dev/null; cd "$RUNNER_TEMP/vm"; time tar -S -cf - disk.img key.crt | zstd -T0 -1 -q -o ../drive.tar.zst; ls -lh ../drive.tar.zst
