@@ -46,7 +46,7 @@ if given["--internet"] != nil { let n = VZVirtioNetworkDeviceConfiguration(); n.
 do { try c.validate() } catch { stop("macOS won't start this: \(error.localizedDescription)") }
 
 var before = termios(); let typing = tcgetattr(STDIN_FILENO, &before) == 0
-func tidy() { if typing { tcsetattr(STDIN_FILENO, TCSANOW, &before) }; fsync(fd); close(fd) }
+func tidy() { if typing { tcflush(STDIN_FILENO, TCIFLUSH); tcsetattr(STDIN_FILENO, TCSANOW, &before) }; fsync(fd); close(fd) }
 class Watch: NSObject, VZVirtualMachineDelegate {
     func guestDidStop(_ m: VZVirtualMachine) { tidy(); exit(0) }
     func virtualMachine(_ m: VZVirtualMachine, didStopWithError e: Error) { tidy(); stop("the small Linux stopped: \(e.localizedDescription)") }

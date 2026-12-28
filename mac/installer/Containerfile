@@ -3,7 +3,7 @@
 FROM docker.io/library/ubuntu:26.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends linux-image-virtual systemd systemd-sysv systemd-resolved udev dmsetup dbus podman crun conmon ca-certificates e2fsprogs kmod iproute2 >/dev/null \
  && ls /usr/lib/udev/rules.d/*dm-notify.rules && { [ "$(uname -m)" = x86_64 ] || apt-get install -y -qq --no-install-recommends qemu-user-binfmt >/dev/null; } && rm -rf /var/lib/apt/lists/* /boot/initrd* /usr/share/doc /usr/share/man
-COPY scripts/make-disk.sh scripts/look-at-drive.py /s/
+COPY scripts/make-disk.sh scripts/look-at-drive.py scripts/ask.sh /s/
 COPY mac/installer/run /usr/local/sbin/jarvis-install
 COPY mac/installer/jarvis-install.service /etc/systemd/system/
 RUN printf '[Match]\nType=ether\n[Network]\nDHCP=yes\n' > /etc/systemd/network/10-mac.network && printf 'dm-crypt\nbtrfs\nvfat\nexfat\noverlay\n' > /etc/modules-load.d/jarvis.conf \

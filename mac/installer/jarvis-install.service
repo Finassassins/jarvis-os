@@ -8,6 +8,9 @@ StandardInput=tty
 StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/hvc0
-TTYReset=yes
+TTYReset=no
+TTYRows=30
+TTYColumns=100
+Environment=TERM=dumb
 [Install]
 WantedBy=multi-user.target

@@ -11,7 +11,7 @@ S
 printf '#!/bin/sh\necho WIPED >> "$DIR/wiped"; exit 9\n' > "$t/sfdisk"; printf '#!/bin/sh\nexit ${VM-1}\n' > "$t/systemd-detect-virt"; chmod +x "$t"/{lsblk,sfdisk,systemd-detect-virt}; export DIR=$t
 drive() {   # a fresh drive: drive SIZE [sections as sfdisk lines]
   [ -n "$L" ] && losetup -d "$L"; rm -f "$t/d"; truncate -s "$1" "$t/d"; shift; [ $# -gt 0 ] && printf '%s\n' 'label: gpt' "$@" | "$realsf" -q "$t/d"; L=$(losetup -fP --show "$t/d"); [ $# -gt 0 ] && partx -u "$L" 2>/dev/null; sleep .3; go=(bash "$here/scripts/make-disk.sh" --drive "$L" --serial ABC123 --bytes 1000); }
-try() { local must_say=${SAY-} want=$1 what=$2 ans=$3 got=refused why; shift 3; rm -f "$t/wiped" "$t/asked"; ({ sleep 1.2; touch "$t/asked"; echo "$ans"; } | env PATH="$t:$PATH" "$@" >"$t/out" 2>&1); n=$((n+1)); [ -e "$t/wiped" ] && got=wiped; why=$(grep -hE '^(NOT NEW|STOPPED:)' "$t/out" | head -1); if [ "$got" = "$want" ] && [[ "$why" == *"$must_say"* ]]; then echo "  ok   $what${why:+ -> $why}"; else echo "  WRONG $what ($got)"; cat "$t/out"; fail=1; fi; }
+try() { local must_say=${SAY-} want=$1 what=$2 ans=$3 got=refused why; shift 3; rm -f "$t/wiped" "$t/asked"; ({ sleep 1.2; touch "$t/asked"; printf "%s\n" "$ans" "a good password" "a good password" "a good password"; } | env PATH="$t:$PATH" "$@" >"$t/out" 2>&1); n=$((n+1)); [ -e "$t/wiped" ] && got=wiped; why=$(grep -hE '^(NOT NEW|STOPPED:)' "$t/out" | head -1); if [ "$got" = "$want" ] && [[ "$why" == *"$must_say"* ]]; then echo "  ok   $what${why:+ -> $why}"; else echo "  WRONG $what ($got)"; cat "$t/out"; fail=1; fi; }
 y='WIPE ABC123'
 drive 64M;                     try wiped   "a completely blank new USB drive goes ahead" "$y" "${go[@]}"
 try refused "answering anything but WIPE and the serial" yes "${go[@]}"
@@ -65,4 +65,10 @@ drive 400M 'size=20MiB, type=linux' "$big"; mac "${L}p2"; printf x | dd of="${L}
 drive 400M "$big"; mkfs.ext4 -qF "${L}p1"; used; SAY='not a Mac one' try refused "agreed, but it isn't a Mac section" "$yy" "${g[@]}"
 drive 5T "$big"; mac "${L}p1"; used; SAY='bigger than the drive' try refused "agreed, but it is a 5 TB drive" "$yy" "${g[@]}"
 drive 400M "$big, name=\"AI Drive\""; mac "${L}p1"; used; try wiped "the agreed drive when its section is named AI Drive" "$yy" "${g[@]}"
+# Stopped halfway and started again.
+four() { drive 3G 'size=1MiB, type=21686148-6449-6E6F-744E-656564454649, name=JARVIS-OLD-PC' 'size=600MiB, type=uefi, name=JARVIS-EFI' 'size=2GiB, type=linux, name=JARVIS-BOOT' "type=linux, name=\"${1:-JARVIS}\""; }
+four; try wiped "stopped halfway, started again" "$yy" "${go[@]}" --again; SAY='not confirmed' try refused "started again, but only the ordinary words" "$y" "${go[@]}" --again
+four Storage; SAY='not the ones this installer makes' try refused "started again on a drive with another section name" "$yy" "${go[@]}" --again
+four; mkfs.btrfs -qf "${L}p4"; SAY='holds a btrfs' try refused "started again, but somebody's files are in one section" "$yy" "${go[@]}" --again
+drive 400M "$big"; mac "${L}p1"; SAY='not the ones' try refused "started again on a Mac drive" "$yy" "${go[@]}" --again
 [ $fail = 0 ] && echo "All $n drive checks behave."; exit $fail

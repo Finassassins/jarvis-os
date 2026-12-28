@@ -2,6 +2,7 @@
 """Is this drive new? Reads the drive itself, never the computer's notes about it, because inside a container those can be blank
 and make a full drive look empty. Anything it can't read or doesn't recognise counts as NOT new.
 usage: look-at-drive.py /dev/sdX   (ends with 0 only if the drive is blank, or formatted and nearly empty like a new one)
+       look-at-drive.py /dev/sdX --ours     only a drive that this installer was stopped halfway on
        look-at-drive.py /dev/sdX --agreed SECTION-UUID   one used Mac drive that its owner has been shown and has said yes to. It has to be
        1 TB or smaller, with one Mac section that has exactly this UUID and fills the drive, no other name that is always refused, and nothing anywhere else on it."""
 import os, re, struct, subprocess, sys, tempfile
@@ -32,6 +33,16 @@ def agreed(uuid):
         if t in ('exfat', 'vfat'): inside(path, t)
         elif t or not blank(path): no(f'{path} is not part of what was agreed, and it is not empty')
     print(f'{dev}: the used Mac drive that was agreed ({size / 1e9:.0f} GB). Everything on it will be lost.')
+def ours():
+    """Stopped halfway: exactly the four sections make-disk.sh makes, by name and in order, and nothing outside them."""
+    size = int(open(f'/sys/block/{short}/size').read()) * 512
+    if whole.get('PTTYPE') != 'gpt' or whole.get('TYPE') or size > 1_100_000_000_000: no('it is not laid out like one this installer made')
+    t = subprocess.run(['partx', '-g', '-o', 'NAME', dev], capture_output=True, text=True); names = [n.strip() for n in t.stdout.splitlines()]
+    if t.returncode or names != ['JARVIS-OLD-PC', 'JARVIS-EFI', 'JARVIS-BOOT', 'JARVIS'] or len(parts) != 4: no('its sections are not the ones this installer makes')
+    for p in parts:
+        k = probe(f'/dev/{p}').get('TYPE', '')
+        if k not in ('', 'vfat', 'ext4', 'crypto_LUKS'): no(f'it holds a {k} section')
+    print(f'{dev}: this installer was stopped halfway on it. It will be started again from nothing.')
 def blank(path, start=0, end=None):
     """All zeros? Every byte is read, however long it takes: a sample can step over a few lost photos."""
     fd = os.open(path, os.O_RDONLY)
@@ -86,6 +97,7 @@ try:
         if NEVER.search(whole.get(k, '')): no(f'it is named "{whole[k]}"')
     parts = sorted(e.name for e in os.scandir(f'/sys/block/{short}') if os.path.exists(f'{e.path}/partition'))
     kind = whole.get('TYPE', '')
+    if sys.argv[2:3] == ['--ours']: ours(); sys.exit(0)
     if sys.argv[2:3] == ['--agreed']: agreed(sys.argv[3]); sys.exit(0)
     if whole.get('PTTYPE') and not kind:
         if not parts: no('it has a table of sections, but the sections cannot be seen')
