@@ -33,6 +33,6 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           sw_vers; gh run download ${{ github.run_id }} -p 'small-linux-*' -D l; cp l/*/* mac/hand-over/
-          gunzip -c mac/hand-over/four.gz > four.dmg; n=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage four.dmg | awk 'NR==1{print $1}'); for i in 1 2 3 4; do diskutil info -plist "${n}s$i" | plutil -extract MediaName raw -; done | tee names; hdiutil detach "$n"; [ "$(tr '\n' ' ' < names)" = "JARVIS-OLD-PC JARVIS-EFI JARVIS-BOOT JARVIS " ]
+          gunzip -c mac/hand-over/four.gz > four.dmg; n=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage four.dmg | awk 'NR==1{print $1}'); n=${n#/dev/}; diskutil list "$n"; used=''; grep -E '^(kinds=|\[ -z "\$used" \])' "mac/Put Jarvis OS on the SSD.command" > two; [ "$(wc -l < two)" -eq 2 ]; . ./two; echo "kinds: $kinds used: $used"; hdiutil detach "$n"; [ "$used" = again ]
           "./mac/Test the drive hand-over.command" | tee one; AS_ADMIN=1 "./mac/Test the drive hand-over.command" | tee two
           if [ "${{ matrix.on }}" = macos-15-intel ]; then grep -q 'IT WORKS' one && grep -q 'IT WORKS' two; else grep -q 'wrong size is refused' one; fi

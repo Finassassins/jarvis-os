@@ -1,7 +1,7 @@
 name: Mac helper
 # Puts the Apple-chip small Linux from a finished "Mac installer" run where the Mac can fetch it. The Mac checks its fingerprint.
 on:
-  push: { branches: [main, mac-installer], paths: ['.github/workflows/mac-helper.yml'] }
+  push: { branches: [mac-installer], paths: ['.github/workflows/mac-helper.yml'] }
 permissions: { contents: write, actions: read }
 env: { RUN: '52318247632', SUM: 7c6a24d913fc84447c0a17aa91dd4e31c72b58937f648ca756dfa1b19f166b68 }
 jobs:
