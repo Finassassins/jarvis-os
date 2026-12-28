@@ -49,16 +49,7 @@ if mount -t vfat "${L}p1" "$t/m" 2>/dev/null; then
   printf x | dd of="$L" bs=1 seek=450000001 conv=notrunc status=none; SAY='after the end of its exfat' try refused "an exFAT drive with a byte hidden after it" "$y" "${go[@]}"
 else try refused "a FAT drive that can't be opened to check" "$y" "${go[@]}"; echo "  skip the FAT and exFAT file checks (this computer can't open them)"; [ -z "$must" ] || fail=1; fi
 # The one used Mac drive that has been agreed. The Mac section is a real one as far as the tools can tell.
-U=11111111-2222-3333-4444-555555555555; mac() { python3 - "$1" <<'PY'
-import struct, sys
-def check(b):   # Apple's own checksum
-    a = c = 0
-    for (w,) in struct.iter_unpack('<I', b): a = (a + w) % 0xffffffff; c = (c + a) % 0xffffffff
-    x = 0xffffffff - (a + c) % 0xffffffff; return struct.pack('<II', x, 0xffffffff - (a + x) % 0xffffffff)
-b = (struct.pack('<QQHHHH', 1, 1, 1, 0x8000, 0, 0) + b'NXSB' + struct.pack('<IQ', 4096, 25600) + bytes(24) + bytes(range(1, 17))).ljust(4088, b'\0')
-open(sys.argv[1], 'r+b').write(check(b) + b)
-PY
-}
+U=11111111-2222-3333-4444-555555555555; mac() { python3 "$here/tests/pretend-apfs.py" "$1"; }
 g=("${go[@]}"); used() { g=("${go[@]}" --used-drive "$U"); }; yy='WIPE ABC123 AND ITS FILES'; big="type=linux, uuid=$U"
 drive 400M 'size=20MiB, type=uefi' "$big"; mac "${L}p2"; used; try wiped "the agreed used Mac drive goes ahead" "$yy" "${g[@]}"
 SAY='not confirmed' try refused "the agreed drive, but typing only the ordinary words" "$y" "${g[@]}"

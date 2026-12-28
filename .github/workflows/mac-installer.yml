@@ -31,8 +31,33 @@ jobs:
           m=$(sudo du -sm r | cut -f1); sudo mkfs.ext4 -q -d r -L helper system.img $((m * 12 / 10 + 200))M; sudo chmod a+r system.img; gzip -6 -n kernel system.img; tar -cf out/helper-${{ matrix.as }}.tar kernel.gz system.img.gz; ls -l out; sha256sum out/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'helper-${{ matrix.as }}', path: out, retention-days: 14, compression-level: 0 }
-  mac:
+  quick:   # the same small Linux and the same typing without a Mac, because it finds a mistake in minutes
     needs: [versions, helper]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Try it in a practice computer
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 dosfstools >/dev/null
+          gh run download ${{ github.run_id }} -n helper-x86_64 -D h; tar -xf h/*.tar -C h; gunzip h/kernel.gz h/system.img.gz; truncate -s 12G h/system.img
+          U=11111111-2222-3333-4444-555555555555; truncate -s 40G d.img; printf '%s\n' 'label: gpt' 'size=200MiB, type=uefi' "type=7C3457EF-0000-11AA-AA11-00306543ECAC, uuid=$U" | sfdisk -q d.img
+          l=$(sudo losetup -fP --show d.img); sudo mkfs.vfat -F32 -n EFI "${l}p1" >/dev/null; sudo python3 tests/pretend-apfs.py "${l}p2"; sudo losetup -d "$l"
+          time python3 tests/type-it.py sudo qemu-system-x86_64 -accel kvm -cpu host -smp 4 -m 6144 -display none -no-reboot -kernel h/kernel -append "console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false panic=-1 jarvis.used=$U jarvis.copy=${{ needs.versions.outputs.copy }} jarvis.with=${{ needs.versions.outputs.with }} jarvis.practice" \
+            -drive file=d.img,format=raw,if=none,id=a,cache=unsafe -device virtio-blk-pci,drive=a,serial=PRETEND-1 -drive file=h/system.img,format=raw,if=none,id=b,cache=unsafe -device virtio-blk-pci,drive=b,serial=helper \
+            -nic user,model=virtio-net-pci -device virtio-serial-pci -chardev stdio,id=c,signal=off -device virtconsole,chardev=c <<'X'
+          900|ITS FILES to go ahead: |WIPE PRETEND-1 AND ITS FILES
+          60|Enter passphrase|practice only
+          60|Verify passphrase|practice only
+          90|Enter passphrase|practice only
+          60|drive opened|
+          60|Initializing ostree layout|
+          1200|start-up files on the drive|
+          120|JARVIS-RESULT: done|
+          X
+  mac:
+    needs: [versions, helper, quick]
     runs-on: macos-15-intel
     timeout-minutes: 100
     steps:
@@ -53,7 +78,11 @@ jobs:
           300|Enter passphrase|practice only
           120|Verify passphrase|practice only
           300|Enter passphrase|practice only
-          4500|JARVIS OS IS ON THE DRIVE|
+          180|drive opened|
+          300|copying Jarvis OS|
+          300|Initializing ostree layout|
+          3300|start-up files on the drive|
+          300|JARVIS OS IS ON THE DRIVE|
           X
           hdiutil detach "$N"; ls -ls pretend.dmg; mv pretend.dmg disk.img; time bsdtar -cSf - disk.img | zstd -T0 -1 -q -o drive.tar.zst; ls -lh drive.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

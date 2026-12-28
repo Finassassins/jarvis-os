@@ -1,8 +1,8 @@
 # The small Linux a Mac starts to put Jarvis OS on a drive. It is given that one drive (vda) and this system (vdb), and nothing else of the Mac's.
 # It runs scripts/make-disk.sh in an installer for the laptop's chip, which is imitated on a Mac. Jarvis OS itself is fetched straight onto the drive.
 FROM docker.io/library/ubuntu:26.04
-RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends linux-image-virtual systemd systemd-sysv systemd-resolved udev dbus podman crun conmon ca-certificates e2fsprogs kmod iproute2 >/dev/null \
- && { [ "$(uname -m)" = x86_64 ] || apt-get install -y -qq --no-install-recommends qemu-user-binfmt >/dev/null; } && rm -rf /var/lib/apt/lists/* /boot/initrd* /usr/share/doc /usr/share/man
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends linux-image-virtual systemd systemd-sysv systemd-resolved udev dmsetup dbus podman crun conmon ca-certificates e2fsprogs kmod iproute2 >/dev/null \
+ && ls /usr/lib/udev/rules.d/*dm-notify.rules && { [ "$(uname -m)" = x86_64 ] || apt-get install -y -qq --no-install-recommends qemu-user-binfmt >/dev/null; } && rm -rf /var/lib/apt/lists/* /boot/initrd* /usr/share/doc /usr/share/man
 COPY scripts/make-disk.sh scripts/look-at-drive.py /s/
 COPY mac/installer/run /usr/local/sbin/jarvis-install
 COPY mac/installer/jarvis-install.service /etc/systemd/system/
