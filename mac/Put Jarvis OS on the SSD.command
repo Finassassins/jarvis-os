@@ -25,7 +25,8 @@ fi
 used=$(for p in $(diskutil list "$n" | grep -oE "${n}s[0-9]+$"); do [ "$(info "$p" Content)" = Apple_APFS ] && info "$p" DiskUUID; done); [[ $used =~ ^[0-9A-F-]{36}$ ]] || bad "the drive's main section couldn't be found"
 echo; echo "    $KIND"; echo "    Serial: $SERIAL"; echo "    Size:   $SIZE bytes"; echo
 diskutil list "$n"; diskutil apfs list 2>/dev/null | grep -A60 "$n" | sed -nE 's/^.*Name: +(.*) \(.*/    It holds: \1/p' | head -5
-echo; read -rp "Has Claude shown you this drive in the chat, and did you say yes there? (yes/no) " a; [ "$a" = yes ] || bad "nothing was changed"
+q="Has Claude shown you this drive in the chat, and did you say yes there? (yes/no) "; [ -z "${JARVIS_PRETEND:-}" ] || q="This is only practice. Pretend Claude has shown you the drive: did you say yes there? (yes/no) "
+echo; read -rp "$q" a; [ "$a" = yes ] || bad "nothing was changed"
 f="$HOME/Library/Caches/jarvis-os-helper"; mkdir -p "$f"; h="$f/helper-$(uname -m).tar"
 [ "$(shasum -a 256 "$h" 2>/dev/null | cut -c1-64)" = "$SUM" ] || { echo "Fetching the small Linux..."; curl -fL --progress-bar -o "$h" "$HELPER" && [ "$(shasum -a 256 "$h" | cut -c1-64)" = "$SUM" ] || bad "the small Linux couldn't be fetched, or isn't the right one"; }
 tar -xf "$h" -C "$t" && gunzip "$t/kernel.gz" "$t/system.img.gz" && dd if=/dev/zero of="$t/system.img" bs=1 count=1 seek=12884901887 conv=notrunc 2>/dev/null || bad "the small Linux couldn't be opened"
@@ -33,5 +34,6 @@ diskutil unmountDisk "$n" || bad "the drive is in use. Close anything using it a
 [ -n "${JARVIS_PRETEND:-}" ] || echo "Your Mac will ask for your Mac password. Nothing shows while you type it."
 sudo "$t/hand-over" --drive "/dev/r$n" --bytes "$SIZE" --serial "$SERIAL" ${check[@]+"${check[@]}"} --kernel "$t/kernel" --system "$t/system.img" --internet --memory 6144 \
   --say "console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false jarvis.used=$used jarvis.copy=$COPY jarvis.with=$WITH $words" | tee "$t/log"
+tr -d '\r' < "$t/log" > /tmp/jarvis-last.log   # what was on the screen; passwords never are
 tr -d '\r' < "$t/log" | grep -q '^JARVIS-RESULT: done$' || bad "it didn't finish"
-rm -rf "$f"; [ -n "${JARVIS_PRETEND:-}" ] || diskutil eject "$n"; echo; echo "JARVIS OS IS ON THE DRIVE. If the Mac says it can't read it, press Eject."; echo "Tell Claude: it's on."
+[ -n "${JARVIS_PRETEND:-}" ] || { rm -rf "$f"; diskutil eject "$n"; }; echo; echo "JARVIS OS IS ON THE DRIVE. Turn Terminal's Full Disk Access off again now. If the Mac says it can't read it, press Eject."; echo "Tell Claude: it's on."

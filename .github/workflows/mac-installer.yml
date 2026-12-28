@@ -26,7 +26,7 @@ jobs:
       - name: Put the small Linux together
         run: |
           sudo podman build -q -t helper -f mac/installer/Containerfile .; c=$(sudo podman create helper); mkdir out; sudo mkdir r; sudo podman export "$c" | sudo tar -x -C r
-          k=$(ls r/boot/vmlinuz-* | head -1); if sudo gzip -t "$k" 2>/dev/null; then sudo gunzip -c < "$k" > kernel; else sudo cat "$k" > kernel; fi; file kernel; sudo rm -rf r/boot/*
+          k=$(ls r/boot/vmlinuz-* | head -1); sudo cat "$k" > packed; python3 mac/installer/unpack-kernel.py packed kernel; file kernel; sudo rm -rf r/boot/*
           echo jarvis-mac | sudo tee r/etc/hostname; sudo ln -sf /run/systemd/resolve/stub-resolv.conf r/etc/resolv.conf; ls r/usr/lib/binfmt.d r/etc/systemd/system/multi-user.target.wants || true
           m=$(sudo du -sm r | cut -f1); sudo mkfs.ext4 -q -d r -L helper system.img $((m * 12 / 10 + 200))M; sudo chmod a+r system.img; gzip -6 -n kernel system.img; tar -cf out/helper-${{ matrix.as }}.tar kernel.gz system.img.gz; ls -l out; sha256sum out/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
