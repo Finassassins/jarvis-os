@@ -23,7 +23,12 @@ let path = need("--drive"); guard path.range(of: "^/dev/rdisk[0-9]+$", options: 
 if let s = given["--usb-serial"] { guard usbSerial(String(path.dropFirst(6))) == s else { stop("\(path) is not the USB drive with that serial number") } }
 guard let bytes = UInt64(need("--bytes")) else { stop("--bytes has to be a number") }
 // EXLOCK: nobody else may have it open. macOS itself refuses this while any part of the drive is still mounted.
-let fd = open(path, O_RDWR | O_EXLOCK | O_NONBLOCK); if fd < 0 { stop("the drive could not be opened: \(String(cString: strerror(errno)))") }
+var fd = open(path, O_RDWR | O_EXLOCK | O_NONBLOCK)
+for _ in 0..<15 where fd < 0 && errno == EBUSY {   // macOS sometimes takes it back for a moment. Ask it to let go again; never force it
+    let u = Process(); u.executableURL = URL(fileURLWithPath: "/usr/sbin/diskutil"); u.arguments = ["quiet", "unmountDisk", "/dev/" + path.dropFirst(6)]; try? u.run(); u.waitUntilExit(); sleep(1)
+    fd = open(path, O_RDWR | O_EXLOCK | O_NONBLOCK)
+}
+if fd < 0 { stop("the drive could not be opened: \(String(cString: strerror(errno)))") }
 _ = fcntl(fd, F_SETFL, 0)
 var size: UInt32 = 0, count: UInt64 = 0   // DKIOCGETBLOCKSIZE and DKIOCGETBLOCKCOUNT
 guard ioctl(fd, 0x40046418, &size) == 0, ioctl(fd, 0x40086419, &count) == 0 else { stop("the drive's size could not be read") }

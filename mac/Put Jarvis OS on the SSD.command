@@ -13,7 +13,7 @@ bad() { echo; echo "STOPPED: $*"; echo "Tell Claude what it says above."; exit 1
 xcode-select -p >/dev/null 2>&1 || bad "Apple's code tools (Xcode) aren't set up"
 echo "Getting ready..."
 swiftc -O -o "$t/hand-over" "$here/hand-over/hand-over.swift" 2>"$t/err" && codesign -s - --entitlements "$here/hand-over/entitlements.plist" "$t/hand-over" 2>>"$t/err" || { grep error: "$t/err" | head; bad "the hand-over program couldn't be made"; }
-info() { diskutil info -plist "$1" | plutil -extract "$2" raw - 2>/dev/null; }
+info() { local v; v=$(diskutil info -plist "$1" 2>/dev/null | plutil -extract "$2" raw - 2>/dev/null) && echo "$v"; }   # plutil prints its errors as if they were answers
 if [ -n "${JARVIS_PRETEND:-}" ]; then   # only for practising: a disk image, never a real drive
   n=$JARVIS_PRETEND SERIAL=PRETEND-1 SIZE=$(info "$n" Size) KIND="PRETEND DRIVE"; [ "$(info "$n" BusProtocol)" = "Disk Image" ] || bad "$n isn't a pretend drive"; check=() words="jarvis.practice"
 else
@@ -22,8 +22,10 @@ else
   n=$all; [ "$("$t/hand-over" --who "$n")" = "$SERIAL" ] || bad "the drive plugged in isn't the one that was agreed ($KIND, serial $SERIAL)"
   [ "$(info "$n" Internal)" = false ] && [ "$(info "$n" Size)" = "$SIZE" ] || bad "the drive's size isn't what was agreed"; check=(--usb-serial "$SERIAL") words=''
 fi
-used=$(for p in $(diskutil list "$n" | grep -oE "${n}s[0-9]+$"); do [ "$(info "$p" Content)" = Apple_APFS ] && info "$p" DiskUUID; done); names=$(for i in 1 2 3 4; do info "${n}s$i" MediaName; done | tr '\n' ' ')
-[ -z "$used" ] && [ "$names" = "JARVIS-OLD-PC JARVIS-EFI JARVIS-BOOT JARVIS " ] && { used=again; echo "This drive was stopped halfway last time. It will be started again."; }
+used=$(for p in $(diskutil list "$n" | grep -oE "${n}s[0-9]+$"); do [ "$(info "$p" Content)" = Apple_APFS ] && info "$p" DiskUUID; done)
+kinds=$(for i in 1 2 3 4 5; do info "${n}s$i" Content; done | tr '\n' ',')
+# The Mac can't see these sections' names. The installer reads them itself and refuses unless all four are exactly its own.
+[ -z "$used" ] && [ "$kinds" = "Bios Boot Partition,EFI,Linux Filesystem,Linux Filesystem," ] && { used=again; echo "This drive looks like it was stopped halfway last time. If so, it will be started again."; }
 [[ $used =~ ^([0-9A-F-]{36}|again)$ ]] || bad "the drive's main section couldn't be found"
 [ -n "${JARVIS_PRETEND:-}" ] || [ "$used" = again ] || [ "$used" = "${SECTION:-}" ] || bad "what's on the drive isn't what was agreed"
 echo; echo "    $KIND"; echo "    Serial: $SERIAL"; echo "    Size:   $SIZE bytes"; echo
