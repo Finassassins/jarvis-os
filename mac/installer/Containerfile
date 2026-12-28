@@ -1,4 +1,10 @@
-# The installer as it runs on a Mac. It is for the laptop's chip, like Jarvis OS (it refuses to install a system for another chip), so the Mac's
-# small Linux imitates that chip while it runs. It is small: Jarvis OS itself is fetched straight onto the drive and never stored on the Mac.
-FROM quay.io/fedora/fedora-bootc:45
-RUN for x in cryptsetup mkfs.btrfs mkfs.vfat mkfs.ext4 sfdisk blkid lsblk udevadm python3 openssl bootc; do command -v $x >/dev/null || { echo "missing: $x"; exit 1; }; done
+# The small Linux a Mac starts to put Jarvis OS on a drive. It is given that one drive (vda) and this system (vdb), and nothing else of the Mac's.
+# It runs scripts/make-disk.sh in an installer for the laptop's chip, which is imitated on a Mac. Jarvis OS itself is fetched straight onto the drive.
+FROM docker.io/library/ubuntu:26.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends linux-image-virtual systemd systemd-sysv systemd-resolved udev dbus podman crun conmon ca-certificates e2fsprogs kmod iproute2 >/dev/null \
+ && { [ "$(uname -m)" = x86_64 ] || apt-get install -y -qq --no-install-recommends qemu-user-binfmt >/dev/null; } && rm -rf /var/lib/apt/lists/* /boot/initrd* /usr/share/doc /usr/share/man
+COPY scripts/make-disk.sh scripts/look-at-drive.py /s/
+COPY mac/installer/run /usr/local/sbin/jarvis-install
+COPY mac/installer/jarvis-install.service /etc/systemd/system/
+RUN printf '[Match]\nType=ether\n[Network]\nDHCP=yes\n' > /etc/systemd/network/10-mac.network && printf 'dm-crypt\nbtrfs\nvfat\nexfat\noverlay\n' > /etc/modules-load.d/jarvis.conf \
+ && printf '/dev/vdb / ext4 rw 0 1\n' > /etc/fstab && systemctl enable systemd-networkd systemd-resolved jarvis-install >/dev/null 2>&1 && systemctl mask serial-getty@hvc0 getty@tty1 systemd-networkd-wait-online >/dev/null 2>&1 && systemctl set-default multi-user.target >/dev/null

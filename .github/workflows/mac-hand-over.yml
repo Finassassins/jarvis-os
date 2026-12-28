@@ -24,7 +24,7 @@ jobs:
         with: { name: 'small-linux-${{ matrix.as }}', path: out, retention-days: 7 }
   mac:
     needs: linux
-    strategy: { fail-fast: false, matrix: { on: [macos-15-intel, macos-26] } }
+    strategy: { fail-fast: false, matrix: { on: [macos-15-intel, macos-15] } }
     runs-on: ${{ matrix.on }}
     timeout-minutes: 20
     steps:

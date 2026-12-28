@@ -1,0 +1,13 @@
+[Unit]
+Description=Put Jarvis OS on the drive
+After=multi-user.target systemd-networkd.service systemd-resolved.service systemd-udevd.service
+[Service]
+Type=idle
+ExecStart=/usr/local/sbin/jarvis-install
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/hvc0
+TTYReset=yes
+[Install]
+WantedBy=multi-user.target

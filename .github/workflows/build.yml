@@ -1,6 +1,6 @@
 name: Build and test Jarvis OS
 on:
-  push: { branches: [main], paths-ignore: ['**.md', 'mac/**', '.github/workflows/mac-hand-over.yml', '.github/workflows/from-a-mac.yml'] }
+  push: { branches: [main], paths-ignore: ['**.md', 'mac/**', '.github/workflows/mac-hand-over.yml', '.github/workflows/from-a-mac.yml', '.github/workflows/mac-installer.yml', 'scripts/code-map*'] }
   schedule: [{ cron: '17 5 * * 1,4' }]
   workflow_dispatch:
 permissions: { contents: read, packages: write, id-token: write }   # id-token lets GitHub vouch for what this build made

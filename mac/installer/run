@@ -1,0 +1,13 @@
+#!/bin/bash
+# Runs inside the small Linux, by itself. The Mac says which section was agreed and which copy of Jarvis OS to fetch.
+say() { sed -nE "s/.*jarvis\.$1=([^ ]*).*/\1/p" /proc/cmdline; }; used=$(say used) copy=$(say copy) with=$(say with)
+finish() { echo; echo "JARVIS-RESULT: $1"; sync; sleep 1; systemctl poweroff --force; exit; }; trap 'finish stopped' INT TERM
+clear; repo=ghcr.io/finassassins/jarvis-os; [[ $copy =~ ^sha256:[0-9a-f]{64}$ && $with =~ ^sha256:[0-9a-f]{64}$ ]] || finish "the Mac didn't say what to install"
+resize2fs /dev/vdb >/dev/null 2>&1; echo "Joining the internet..."; for _ in $(seq 60); do getent hosts ghcr.io >/dev/null && break; sleep 1; done; getent hosts ghcr.io >/dev/null || finish "no internet"
+echo "Fetching the installer (about 1 GB)..."; for i in 1 2 3; do podman pull -q --arch amd64 "$repo@$with" >/dev/null && break; [ $i = 3 ] && finish "the installer couldn't be fetched"; sleep 5; done
+serial=$(cat /sys/block/vda/serial) bytes=$(($(cat /sys/block/vda/size) * 512)); tests=''; grep -q jarvis.practice /proc/cmdline && tests='console=ttyS0 console=tty0 plymouth.ignore-serial-consoles'
+echo "Checking the drive..."
+podman run --arch amd64 --rm -it --privileged --pid=host --ipc=host --net=host -v /run/udev:/run/udev --security-opt label=disable -v /dev:/dev -v /var/lib/containers:/var/lib/containers -v /var/tmp:/var/tmp -v /s:/s:ro \
+  -e JARVIS_SOURCE="docker://$repo@$copy" -e JARVIS_TEST_KARGS="$tests" -e SERIAL="$serial" -e BYTES="$bytes" -e USED="$used" "$repo@$with" \
+  bash -c 'mount -t tmpfs tmpfs /dev/shm && exec bash /s/make-disk.sh --drive /dev/vda --emulator-drive --serial "$SERIAL" --bytes "$BYTES" ${USED:+--used-drive "$USED"}' && finish 'done'
+finish "it stopped, see above"
