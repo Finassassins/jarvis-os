@@ -1,7 +1,7 @@
 name: From a Mac
 # Can the installer run on the kind of chip a Mac has? Makes a whole drive there, then starts it on the kind of chip the laptop has.
 on:
-  push: { branches: [main], paths: ['scripts/make-disk.sh', 'mac/installer/**', '.github/workflows/from-a-mac.yml'] }
+  push: { branches: [main], paths: ['scripts/make-disk.sh', '.github/workflows/from-a-mac.yml'] }
   workflow_dispatch:
 permissions: { contents: read, packages: read, actions: read }
 concurrency: { group: from-a-mac, cancel-in-progress: true }
@@ -16,7 +16,7 @@ jobs:
           uname -m; nproc; free -g; df -h /; sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache /usr/share/dotnet /opt/ghc
           sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-binfmt podman zstd >/dev/null || sudo apt-get install -y -qq qemu-user-static podman zstd >/dev/null; dpkg -l | grep -E 'qemu-user|podman ' | cut -c1-90; cat /proc/sys/fs/binfmt_misc/qemu-x86_64 | head -4; df -h /
       - name: Make the installer
-        run: time sudo podman build -q --arch amd64 -t localhost/installer mac/installer; df -h /
+        run: time sudo podman pull -q --arch amd64 quay.io/fedora/fedora-bootc:45 && sudo podman tag quay.io/fedora/fedora-bootc:45 localhost/installer; df -h /
       - name: Make the drive
         run: |
           mkdir -p "$RUNNER_TEMP/vm"; sudo modprobe -a dm-crypt btrfs vfat || true

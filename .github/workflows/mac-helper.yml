@@ -1,0 +1,25 @@
+name: Mac helper
+# Puts the Apple-chip small Linux from a finished "Mac installer" run where the Mac can fetch it. The Mac checks its fingerprint.
+on:
+  push: { branches: [main, mac-installer], paths: ['.github/workflows/mac-helper.yml'] }
+permissions: { contents: write, actions: read }
+env: { RUN: '52318247632', SUM: 7c6a24d913fc84447c0a17aa91dd4e31c72b58937f648ca756dfa1b19f166b68 }
+jobs:
+  questions:   # on a Mac's kind of chip, with the laptop's imitated, as on his Mac
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-user-binfmt podman >/dev/null
+          sudo podman run --arch amd64 --rm -v "$PWD:/p:ro" ghcr.io/finassassins/jarvis-os@sha256:9fedbd1d352d7b1444fc10a8514825f96b238314be7dd424cdec1e63ed0021a5 bash -c 'uname -m; python3 /p/tests/ask.test.py'
+  release:
+    needs: questions
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          for i in $(seq 60); do c=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" --jq '.jobs[]|select(.name=="quick").conclusion'); [ "$c" = success ] && break; [ "$c" = failure ] && exit 1; sleep 20; done; [ "$c" = success ]
+          gh run download "$RUN" -n helper-arm64; echo "$SUM  helper-arm64.tar" | sha256sum -c
+          gh release create "mac-helper-$RUN" helper-arm64.tar --prerelease --target "$GITHUB_SHA" -t "Mac helper" -n "The small Linux a Mac starts to put Jarvis OS on a drive. Ubuntu packages plus scripts/ and mac/installer/. sha256 $SUM"

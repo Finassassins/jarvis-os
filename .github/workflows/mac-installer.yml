@@ -1,0 +1,119 @@
+name: Mac installer
+# The whole job as Finley will do it: a Mac hands one drive to the small Linux, which puts Jarvis OS on it. Here the drive is a pretend one that a
+# real Mac formatted, on an Intel Mac (GitHub's Apple-chip ones can't start another system inside). Then the drive is started like the laptop would.
+on:
+  push: { branches: [main, mac-installer], paths: ['mac/installer/**', 'mac/Put*', 'mac/hand-over/hand-over.swift', 'scripts/*.sh', 'scripts/*.py', '.github/workflows/mac-installer.yml'] }
+  workflow_dispatch:
+permissions: { contents: read, packages: write, actions: read }
+concurrency: { group: mac-installer, cancel-in-progress: true }
+jobs:
+  versions:
+    runs-on: ubuntu-26.04
+    outputs: { copy: '${{ steps.v.outputs.copy }}', with: '${{ steps.v.outputs.with }}' }
+    steps:
+      - id: v
+        env: { T: '${{ github.token }}' }
+        run: |
+          R=ghcr.io/finassassins/jarvis-os; echo "$T" | skopeo login ghcr.io -u x --password-stdin
+          skopeo copy -q --override-arch amd64 --override-os linux docker://quay.io/fedora/fedora-bootc:45 docker://$R:installer
+          for i in "copy latest" "with installer"; do set -- $i; d=$(skopeo inspect --no-tags --override-arch amd64 --format '{{.Digest}}' docker://$R:$2); echo "$1=$d" | tee -a "$GITHUB_OUTPUT"; done
+  helper:
+    strategy: { matrix: { include: [{ on: ubuntu-26.04-arm, as: arm64 }, { on: ubuntu-26.04, as: x86_64 }] } }
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Put the small Linux together
+        run: |
+          sudo podman build -q -t helper -f mac/installer/Containerfile .; c=$(sudo podman create helper); mkdir out; sudo mkdir r; sudo podman export "$c" | sudo tar -x -C r
+          k=$(ls r/boot/vmlinuz-* | head -1); sudo cat "$k" > packed; python3 mac/installer/unpack-kernel.py packed kernel; file kernel; sudo rm -rf r/boot/*
+          echo jarvis-mac | sudo tee r/etc/hostname; sudo ln -sf /run/systemd/resolve/stub-resolv.conf r/etc/resolv.conf; ls r/usr/lib/binfmt.d r/etc/systemd/system/multi-user.target.wants || true
+          m=$(sudo du -sm r | cut -f1); sudo mkfs.ext4 -q -d r -L helper system.img $((m * 12 / 10 + 200))M; sudo chmod a+r system.img; gzip -6 -n kernel system.img; tar -cf out/helper-${{ matrix.as }}.tar kernel.gz system.img.gz; ls -l out; sha256sum out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'helper-${{ matrix.as }}', path: out, retention-days: 14, compression-level: 0 }
+  quick:   # the same small Linux and the same typing without a Mac, because it finds a mistake in minutes
+    needs: [versions, helper]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Try it in a practice computer
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq qemu-system-x86 dosfstools cryptsetup-bin >/dev/null
+          gh run download ${{ github.run_id }} -n helper-x86_64 -D h; tar -xf h/*.tar -C h; gunzip h/kernel.gz h/system.img.gz; truncate -s 12G h/system.img
+          U=11111111-2222-3333-4444-555555555555; truncate -s 40G d.img; printf '%s\n' 'label: gpt' 'size=200MiB, type=uefi' "type=7C3457EF-0000-11AA-AA11-00306543ECAC, uuid=$U" | sfdisk -q d.img
+          l=$(sudo losetup -fP --show d.img); sudo mkfs.vfat -F32 -n EFI "${l}p1" >/dev/null; sudo python3 tests/pretend-apfs.py "${l}p2"; sudo losetup -d "$l"
+          cat > go <<'G'
+          exec qemu-system-x86_64 -accel kvm -cpu host -smp 4 -m 6144 -display none -no-reboot -kernel h/kernel -append "$SAY console=hvc0 root=/dev/vdb rw quiet systemd.show_status=false systemd.tty.term.hvc0=dumb systemd.tty.rows.hvc0=30 systemd.tty.columns.hvc0=100 systemd.tty.term.console=dumb systemd.tty.rows.console=30 systemd.tty.columns.console=100 panic=-1 jarvis.copy=$COPY jarvis.with=$WITH jarvis.practice" \
+            -drive file=d.img,format=raw,if=none,id=a,cache=unsafe -device virtio-blk-pci,drive=a,serial=PRETEND-1 -drive file=h/system.img,format=raw,if=none,id=b,cache=unsafe -device virtio-blk-pci,drive=b,serial=helper \
+            -nic user,model=virtio-net-pci -device virtio-serial-pci -chardev stdio,id=c,signal=off -device virtconsole,chardev=c
+          G
+          export COPY=${{ needs.versions.outputs.copy }} WITH=${{ needs.versions.outputs.with }}
+          time sudo --preserve-env=COPY,WITH SAY="jarvis.used=$U" python3 tests/type-it.py bash go <<'X'
+          900|ITS FILES to go ahead: |WIPE PRETEND-1 AND ITS FILES
+          60|Choose your drive password: |practice only
+          60|Type it again: |practice only
+          60|to prove you know it: |practice only
+          120|drive opened|
+          60|Initializing ostree layout|
+          1200|start-up files on the drive|
+          120|JARVIS-RESULT: done|
+          X
+          l=$(sudo losetup -fP --show d.img)   # the password that was typed, and only that one, opens the drive
+          printf 'practice only' | sudo cryptsetup open --test-passphrase "${l}p4" - && echo "ok   the typed password opens it"
+          if printf 'practice onlY' | sudo cryptsetup open --test-passphrase "${l}p4" - 2>/dev/null; then exit 1; fi; sudo losetup -d "$l"
+          echo "Again, as if it had been stopped halfway"
+          sudo --preserve-env=COPY,WITH SAY="jarvis.used=again" python3 tests/type-it.py bash go <<'X'
+          900|ITS FILES to go ahead: |WIPE PRETEND-1 AND ITS FILES
+          60|Choose your drive password: |another password
+          60|Type it again: |another password
+          60|to prove you know it: |another password
+          120|drive opened|
+          60|Initializing ostree layout|<stop>
+          X
+  mac:
+    needs: [versions, helper, quick]
+    runs-on: macos-15-intel
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Make a pretend used drive, the way a Mac makes one
+        run: |
+          mkfile -n 40g pretend.dmg; n=$(hdiutil attach -nomount -imagekey diskimage-class=CRawDiskImage pretend.dmg | awk 'NR==1{print $1}'); n=${n#/dev/}; echo "N=$n" >> "$GITHUB_ENV"
+          diskutil eraseDisk APFS "AI Drive" "$n"; cp -R /usr/share/dict "/Volumes/AI Drive/"; diskutil list "$n"
+      - name: Put Jarvis OS on it, typing what a person would
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh run download ${{ github.run_id }} -n helper-x86_64 -D h
+          printf 'SERIAL=none\nSIZE=1\nKIND=none\nCOPY=%s\nWITH=%s\nHELPER=%s\nSUM=%s\n' "${{ needs.versions.outputs.copy }}" "${{ needs.versions.outputs.with }}" "file://$PWD/h/helper-x86_64.tar" "$(shasum -a 256 h/helper-x86_64.tar | cut -c1-64)" > mac/hand-over/versions
+          export JARVIS_PRETEND=$N
+          time python3 tests/type-it.py "./mac/Put Jarvis OS on the SSD.command" <<'X'
+          600|did you say yes there?|yes
+          1200|ITS FILES to go ahead: |WIPE PRETEND-1 AND ITS FILES
+          120|Choose your drive password: |practice only
+          120|Type it again: |practice only
+          120|to prove you know it: |practice only
+          180|drive opened|
+          300|copying Jarvis OS|
+          300|Initializing ostree layout|
+          3300|start-up files on the drive|
+          300|JARVIS OS IS ON THE DRIVE|
+          X
+          hdiutil detach "$N"; ls -ls pretend.dmg; mv pretend.dmg disk.img; time bsdtar -cSf - disk.img | zstd -T0 -1 -q -o drive.tar.zst; ls -lh drive.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: drive, path: drive.tar.zst, retention-days: 1, compression-level: 0 }
+  start:
+    needs: mac
+    runs-on: ubuntu-26.04
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 ovmf python3-virt-firmware zstd
+      - name: Start it with Secure Boot on
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          cd "$RUNNER_TEMP"; gh run download ${{ github.run_id }} -n drive -D . -R ${{ github.repository }}; tar --zstd -xf drive.tar.zst; rm drive.tar.zst
+          l=$(sudo losetup -fP --show disk.img); sudo mount -o ro "${l}p2" /mnt; openssl x509 -inform der -in /mnt/JARVIS-TRUST-KEY.der -out key.crt; sudo umount /mnt; sudo losetup -d "$l"
+          cd "$GITHUB_WORKSPACE"; sudo python3 tests/vm-test.py "$RUNNER_TEMP/disk.img" 'practice only' "$RUNNER_TEMP/key.crt" "$RUNNER_TEMP/result"
