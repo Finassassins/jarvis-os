@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, session, Notification, dialog } = require('electron');
-const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game } = require('./game'), doctor = require('./doctor'), { lights, bigDrive } = require('./lights'), fs = require('fs'), os = require('os');
+const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game } = require('./game'), doctor = require('./doctor'), { lights, bigDrive } = require('./lights'), { Notes } = require('./notes'), fs = require('fs'), os = require('os');
 app.setName('jarvis-home');
 const PICTURE = process.env.JARVIS_HOME_PICTURE || '';   // used by the tests: save a picture of the screen, then close
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -16,7 +16,10 @@ app.whenReady().then(() => {
   const fit = () => { const [w, h] = win.getContentSize(); win.webContents.setZoomFactor(Math.max(0.5, Math.min(4, w / 1440, h / 810))); }; win.on('resize', fit); win.webContents.on('did-finish-load', fit);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e) => e.preventDefault());
   let talk = null; const said = (m) => { tell('chat', m); if (talk) talk.chat(m); };
-  const brain = new Brain({ claude: sys.claudePath, on: said });
+  // His brain notes, copied from the Mac, and what he'd expect anyone in the room to know: the time and the weather.
+  let weather = null, weatherAt = 0; const notes = new Notes({ get: (p) => (courier.up ? courier.line.page(p) : Promise.resolve(null)) });
+  const now = () => `It is ${new Date().toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}.${weather && Date.now() - weatherAt < 3 * 3600000 ? ` The weather where he is, from his Mac's own forecast: ${weather.text} ${weather.more}` : ''}`;
+  const brain = new Brain({ claude: sys.claudePath, on: said, notes, now });
   const vision = new Vision({ on: said, act: (w) => (Object.hasOwn(sys.ACTIONS, w) ? sys.ACTIONS[w]() : false), facts: async () => { const b = sys.battery(); return b ? `The battery is at ${b.percent}% (${b.status.toLowerCase()}).` : ''; },
     ring: (label) => { new Notification({ title: 'Time’s up', body: label || 'Your timer has finished.' }).show(); tell('voice', { t: 'ring', label }); } });
   const quiet = () => { brain.stop(); vision.stop(); }; talk = new Talk({ on: (m) => tell('voice', m), stop: quiet });
@@ -28,8 +31,9 @@ app.whenReady().then(() => {
   // What the lit windows are allowed to say. The internet is really tried, and the big drive is asked of the Mac.
   let web = null, five = null; const tryWeb = async () => { web = (await checkup.one('internet')).ok; }, askDrives = async () => { if (!courier.up) return; try { five = { on: bigDrive(await courier.line.drives()), at: Date.now() }; } catch { five = null; } };
   const litNow = () => lights({ web, line: courier.up, linked: !!sys.macAddress(), five, backup: backup.view() });
-  let weather = null; const courier = new Courier({ on: (v) => { tell('files', v); tell('backup', backup.view()); }, arrived: (f) => { const n = new Notification({ title: 'From the Mac', body: `${path.basename(f)} is in “From Mac”.` }); n.on('click', () => sys.ACTIONS.inbox()); n.show(); },
-    ready: () => { askDrives(); setTimeout(() => backup.maybe(), 60000); courier.line.weather().then((w) => { weather = sys.outside(w); }, () => {}); } }), backup = new Backup({ courier, on: (v) => tell('backup', v) });
+  const askWeather = () => { if (courier.up) courier.line.weather().then((w) => { weather = sys.outside(w); weatherAt = Date.now(); }, () => {}); };
+  const courier = new Courier({ on: (v) => { tell('files', v); tell('backup', backup.view()); }, arrived: (f) => { const n = new Notification({ title: 'From the Mac', body: `${path.basename(f)} is in “From Mac”.` }); n.on('click', () => sys.ACTIONS.inbox()); n.show(); },
+    ready: () => { askDrives(); setTimeout(() => backup.maybe(), 60000); askWeather(); notes.sync(); } }), backup = new Backup({ courier, on: (v) => tell('backup', v) });
   const files = (l) => courier.send((Array.isArray(l) ? l : []).map(String).filter((f) => { try { return path.isAbsolute(f) && fs.statSync(f).isFile(); } catch { return false; } }).slice(0, 50));
   ipcMain.handle('files', (e) => (mine(e) ? courier.view() : null)); ipcMain.handle('fetch-file', (e, n) => (mine(e) ? courier.fetch(String(n)).then(path.basename) : null)); ipcMain.handle('drop-files', async (e, l) => { if (!mine(e)) return []; const s = await files(l); if (!s.length) throw new Error('Only files can be sent, not folders.'); return s; });
   ipcMain.handle('send-files', async (e) => { if (!mine(e)) return []; const r = await dialog.showOpenDialog(win, { title: 'Send to the Mac', buttonLabel: 'Send', defaultPath: os.homedir(), properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : files(r.filePaths); });
@@ -57,7 +61,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('link-same', (e, same) => { if (mine(e) && linker) linker.confirm(same === true); }); ipcMain.on('link-stop', (e) => { if (mine(e)) endLink(); });
   ipcMain.on('stop', quiet); ipcMain.on('fresh', (e, id) => (id === 'vision' ? vision.fresh() : brain.fresh(String(id))));
-  app.on('will-quit', () => { vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(() => backup.maybe(), 1800000); } });
+  app.on('will-quit', () => { vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
   // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
   if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');

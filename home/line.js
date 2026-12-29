@@ -21,6 +21,7 @@ class Line extends Linker {
   other(o) {
     if (o.t === 'files') { const j = this.jobs.get('list'), tidy = (l) => (Array.isArray(l) ? l.slice(0, 300).map((f) => ({ name: String(f.name || ''), size: Number(f.size) || 0, at: Number(f.at) || 0 })).filter((f) => f.name && f.name === safeName(f.name)) : []); if (j) j.done({ items: tidy(o.items), backups: Array.isArray(o.backups) ? tidy(o.backups) : null }); return; }
     if (o.t === 'msg' && o.m && (o.m.t === 'forecast' || o.m.t === 'storage')) { const j = this.jobs.get(o.m.t); if (j) j.done(o.m); return; }
+    if (o.t === 'msg' && o.m && o.m.t === 'page') { const j = this.jobs.get('page:' + String(o.m.id)); if (j) j.done(o.m.data || null); return; }
     const j = this.jobs.get(String(o.id)); if (!j) return; j.at = Date.now();
     try {
       if (o.t === 'file-no') return j.fail(new Error(String(o.why || 'That didn’t work.').slice(0, 200)));
@@ -50,6 +51,8 @@ class Line extends Linker {
   async take(name, dir, { kind, tell } = {}) { fs.mkdirSync(dir, { recursive: true }); const id = C.randomUUID(), p = this.job(id, { way: 'down', dir, name: safeName(name), tell }); if (this.up) this.send({ t: 'file-get', id, name, ...(kind ? { kind } : {}) }); return p; }
   /** Which drives are in the Mac. It adds up its folders while it's at it, so it can take a couple of minutes. */
   drives() { const p = this.job('storage', { long: 150000 }); if (this.up) this.send({ t: 'op', m: { op: 'storage', id: C.randomUUID() } }); return p; }
+  /** One of the Mac's own read-only pages, such as his brain notes. The Mac decides which ones a laptop may have. */
+  page(page) { const id = C.randomUUID(), p = this.job('page:' + id, { long: 25000 }); if (this.up) this.send({ t: 'op', m: { op: 'page', id, page } }); return p; }
   weather() { const p = this.job('forecast', {}); if (this.up) this.send({ t: 'op', m: { op: 'forecast', id: C.randomUUID() } }); return p; }
 }
 module.exports = { Line, safeName, freeName };

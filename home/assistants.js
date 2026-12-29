@@ -11,10 +11,10 @@ const list = [
 ];
 const byId = (id) => list.find((a) => a.id === id);
 /** The exact command line for one message. The words themselves go in separately, never on the command line. */
-function claudeArgs(a, session) {
+function claudeArgs(a, session, { notes = '', now = '' } = {}) {
   if (!a || a.where !== 'claude') throw new Error('not a Claude assistant');
   const args = ['-p', '--model', a.model, '--effort', a.effort, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands',
-    '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--system-prompt', `${a.who} ${RULES}`];
+    '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--system-prompt', `${a.who} ${RULES}${now ? ' ' + now : ''}${notes}`];
   if (session) args.push('--resume', session);
   return args;
 }
