@@ -10,6 +10,7 @@
 
 - **Files and backup:** home/courier.js keeps a line open to the Mac (home/line.js), with the key link/key.js hands it. home/backup.js locks his files and sends them down it. home/panels.js draws those pages.
 - **Fixing things:** home/doctor.js looks, and holds the only list of fixes it may run. home/game.js is game mode. home/intro.js is the start-up film.
+- **Rooftops and the brain:** home/lights.js decides which windows are lit, only from things really checked. home/motion.js is the smoke and Tommy's tail, off in Game mode and battery saver. home/notes.js copies the brain from the Mac, read only, and picks the notes that fit a question.
 
 ## Want to change...
 
