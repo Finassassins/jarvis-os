@@ -20,7 +20,13 @@ const CHECKS = {
     return open.length || m ? bad('The Windows drive is NOT locked.', 'Turn the laptop off now and tell Claude.') : good('Locked. Jarvis OS can’t write to it.');
   },
   async drive() { const d = await ours(); if (!encrypted()) return bad('This drive is not encrypted.', 'Stop here and tell Claude.'); return d.length && d.every((x) => x.usb) ? good('Encrypted, and running from USB.') : unsure('Encrypted, but it doesn’t look like a USB drive.'); },
-  async secure() { const s = await run('mokutil', ['--sb-state']), f = (await run('findmnt', ['-no', 'OPTIONS', '/sys/firmware/efi/efivars'])).out.split(',').includes('ro'); return /enabled/.test(s.out) ? (f ? good('Secure Boot is on, and the laptop’s own settings are locked.') : bad('Secure Boot is on, but the laptop’s own settings aren’t locked.', 'Tell Claude.')) : bad('Secure Boot is off.', 'Don’t change it yourself yet. Tell Claude.'); },
+  /** Asks the laptop itself (one byte in its own settings), and never says "off" just because a question wasn't answered. */
+  async secure(root = '/sys/firmware/efi/efivars') {
+    let b = null; try { const d = fs.readFileSync(path.join(root, 'SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c')); if (d.length === 5) b = d[4]; } catch {}
+    if (b === null) return { ok: null, text: 'I couldn’t read whether Secure Boot is on.', fix: 'Tell Claude.' }; if (b !== 1) return bad('Secure Boot is switched off in the laptop’s own settings.', 'Jarvis OS still works. Don’t change it yourself yet. Tell Claude.');
+    if (/validation is disabled/i.test((await run('mokutil', ['--sb-state'])).out)) return bad('Secure Boot is on, but its checks are switched off for this drive.', 'Tell Claude.');
+    return (await run('findmnt', ['-no', 'OPTIONS', '/sys/firmware/efi/efivars'])).out.split(',').includes('ro') ? good('Secure Boot is on, and the laptop’s own settings are locked.') : bad('Secure Boot is on, but the laptop’s own settings aren’t locked.', 'Tell Claude.');
+  },
   async speed() {
     const f = path.join(path.dirname(FILE()), 'speed-test'), rate = (x) => { const m = /([\d.]+) (k|M|G)B\/s/.exec(x.err); return m ? Math.round(m[1] * { k: 0.001, M: 1, G: 1000 }[m[2]]) : 0; }; fs.mkdirSync(path.dirname(f), { recursive: true });
     try { const w = await run('dd', ['if=/dev/urandom', `of=${f}`, 'bs=4M', 'count=96', 'conv=fsync'], 90000); if (!w.ok) return unsure('I couldn’t test the speed.'); const r = await run('dd', [`if=${f}`, 'of=/dev/null', 'bs=4M', 'iflag=direct'], 90000), n = rate(r); if (!n) return unsure('I couldn’t test the speed.');
@@ -35,7 +41,7 @@ const CHECKS = {
   async faults() { const f = (await run('systemctl', ['--failed', '--no-legend', '--plain'])).out.split('\n').filter(Boolean).map((l) => l.split(/\s+/)[0]); return f.length ? bad(`${f.length} part${f.length > 1 ? 's' : ''} didn’t start: ${f.slice(0, 4).join(', ')}.`, 'Jarvis OS still works. Tell Claude.') : good('Everything started properly.'); },
 };
 const AUTO = Object.keys(CHECKS), HAND = ['screen', 'light', 'sound', 'mic', 'controller', 'sleep'];
-async function one(id) { if (!Object.hasOwn(CHECKS, id)) return null; try { return await CHECKS[id](); } catch { return unsure('I couldn’t check this.'); } }
+async function one(id, ...a) { if (!Object.hasOwn(CHECKS, id)) return null; try { return await CHECKS[id](...a); } catch { return unsure('I couldn’t check this.'); } }
 /** The cyan light, set again, so he can look at the keyboard and say. */
 const light = async () => (await run('asusctl', ['aura', 'effect', 'static', '-c', '00e5ff'])).ok || (await run('asusctl', ['aura', 'static', '-c', '00e5ff'])).ok;
 /** Keeps his results: only the names above, only yes, no or not sure, and short words. */

@@ -7,7 +7,7 @@ accent-color='teal'
 picture-uri=''
 picture-uri-dark=''
 picture-options='none'
-primary-color='#090D12'
+primary-color='#0B1B2B'
 color-shading-type='solid'
 
 [org.gnome.login-screen]

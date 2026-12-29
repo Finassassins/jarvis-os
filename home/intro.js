@@ -1,7 +1,7 @@
 // The start-up, once each time he logs in: the core lights up, a sound, and his name. Any key or click skips it.
 window.jarvisIntro = async (name, words) => {
   const box = document.getElementById('intro'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const pic = document.getElementById('core').cloneNode(true); pic.removeAttribute('id'); document.getElementById('intro-core').replaceChildren(pic); document.getElementById('intro-hi').textContent = `${words}, ${name}.`; box.hidden = false;
+  document.getElementById('intro-hi').textContent = `${words}, ${name}.`; box.hidden = false;
   let c = null, skip; const skipped = new Promise((r) => { skip = r; }), stop = (e) => { e.preventDefault(); e.stopPropagation(); skip(); }; addEventListener('keydown', stop, true); addEventListener('pointerdown', stop, true);
   try {   // a low rise, a sparkle as the rings close, then two warm notes
     c = new AudioContext(); const t = c.currentTime + 0.1, out = c.createGain(), soft = c.createBiquadFilter(); out.gain.value = 0.22; soft.type = 'lowpass'; soft.frequency.setValueAtTime(180, t); soft.frequency.exponentialRampToValueAtTime(2400, t + 2.1); soft.connect(out).connect(c.destination);

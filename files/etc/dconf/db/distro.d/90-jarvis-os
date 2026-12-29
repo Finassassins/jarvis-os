@@ -10,12 +10,12 @@ sources=[('xkb', 'gb')]
 
 [org/gnome/desktop/background]
 picture-options='none'
-primary-color='#090D12'
+primary-color='#0B1B2B'
 color-shading-type='solid'
 
 [org/gnome/desktop/screensaver]
 picture-options='none'
-primary-color='#090D12'
+primary-color='#0B1B2B'
 lock-enabled=true
 
 [org/gnome/desktop/media-handling]

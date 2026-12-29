@@ -6,8 +6,13 @@ clear; echo "Setting up Jarvis"; echo
 if ! command -v claude >/dev/null; then
   echo "Fetching Claude from Anthropic. This takes a minute or two..."
   get=$(mktemp -d); trap 'rm -rf "$get"' EXIT
-  if ! curl -fsSL https://claude.ai/install.sh -o "$get/install.sh" || ! bash "$get/install.sh" >"$get/log" 2>&1 || ! command -v claude >/dev/null; then
-    echo; echo "That didn't work. Check the internet and try again."; [ "${1:-}" = fetch-only ] && { tail -20 "$get/log"; exit 1; }; read -rp "Press Enter to close."; exit 1
+  # Up to three goes, because the Wi-Fi can take a moment to come back after the laptop has been asleep.
+  for go in 1 2 3; do
+    { curl -fsSL --retry 2 https://claude.ai/install.sh -o "$get/install.sh" && bash "$get/install.sh"; } >"$get/log" 2>&1; hash -r; command -v claude >/dev/null && break
+    [ $go = 3 ] || { echo "That didn't work yet. Trying again..."; sleep $((go * 8)); }
+  done
+  if ! command -v claude >/dev/null; then
+    echo; echo "It still didn't work. This is why (send Claude a photo of it):"; echo; tail -12 "$get/log"; echo; [ "${1:-}" = fetch-only ] && exit 1; read -rp "Press Enter to close."; exit 1
   fi
 fi
 [ "${1:-}" = fetch-only ] && exit 0

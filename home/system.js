@@ -72,8 +72,10 @@ async function moved(host, now = Date.now()) {
   const [at] = await M.find({ near: same }); if (!at || at === host) return;
   const f = linkFile(), d = M.load(f); if (d.host !== host) return; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f);
 }
+/** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting. */
+async function saver(now = require('./game').current()) { return /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'; }
 async function status() {
-  const host = macAddress(), [net, mac, inn] = await Promise.all([wifi(), reach(host), signedIn()]); if (host && !mac) moved(host);
-  return { battery: battery(), net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
+  const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host);
+  return { battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
-module.exports = { reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };

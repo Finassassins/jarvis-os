@@ -15,12 +15,12 @@ class Line extends Linker {
   job(id, more) {
     return new Promise((ok, no) => {
       if (!this.up) return no(new Error('The Mac isn’t connected.')); const j = { ...more }, end = () => { clearInterval(watch); this.jobs.delete(id); if (j.fd != null) { try { fs.closeSync(j.fd); } catch {} j.fd = null; } if (j.tmp) fs.rmSync(j.tmp, { force: true }); };
-      j.at = Date.now(); j.done = (v) => { end(); ok(v); }; j.fail = (e) => { end(); no(e); }; const watch = setInterval(() => { if (Date.now() - j.at > STALL) { this.send({ t: j.way === 'up' ? 'file-stop' : 'file-quit', id }); j.fail(new Error('The Mac stopped answering.')); } }, 5000); this.jobs.set(id, j);
+      j.at = Date.now(); j.done = (v) => { end(); ok(v); }; j.fail = (e) => { end(); no(e); }; const watch = setInterval(() => { if (Date.now() - j.at > (j.long || STALL)) { this.send({ t: j.way === 'up' ? 'file-stop' : 'file-quit', id }); j.fail(new Error('The Mac stopped answering.')); } }, 5000); this.jobs.set(id, j);
     });
   }
   other(o) {
     if (o.t === 'files') { const j = this.jobs.get('list'), tidy = (l) => (Array.isArray(l) ? l.slice(0, 300).map((f) => ({ name: String(f.name || ''), size: Number(f.size) || 0, at: Number(f.at) || 0 })).filter((f) => f.name && f.name === safeName(f.name)) : []); if (j) j.done({ items: tidy(o.items), backups: Array.isArray(o.backups) ? tidy(o.backups) : null }); return; }
-    if (o.t === 'msg' && o.m && o.m.t === 'forecast') { const j = this.jobs.get('forecast'); if (j) j.done(o.m); return; }
+    if (o.t === 'msg' && o.m && (o.m.t === 'forecast' || o.m.t === 'storage')) { const j = this.jobs.get(o.m.t); if (j) j.done(o.m); return; }
     const j = this.jobs.get(String(o.id)); if (!j) return; j.at = Date.now();
     try {
       if (o.t === 'file-no') return j.fail(new Error(String(o.why || 'That didn’t work.').slice(0, 200)));
@@ -48,6 +48,8 @@ class Line extends Linker {
   list() { const j = this.jobs.get('list'); if (j) return j.same; const p = this.job('list', {}); const n = this.jobs.get('list'); if (n) { n.same = p; this.send({ t: 'file-list' }); } return p; }
   /** Fetches one file into a folder on this laptop, under a name nothing else has. */
   async take(name, dir, { kind, tell } = {}) { fs.mkdirSync(dir, { recursive: true }); const id = C.randomUUID(), p = this.job(id, { way: 'down', dir, name: safeName(name), tell }); if (this.up) this.send({ t: 'file-get', id, name, ...(kind ? { kind } : {}) }); return p; }
+  /** Which drives are in the Mac. It adds up its folders while it's at it, so it can take a couple of minutes. */
+  drives() { const p = this.job('storage', { long: 150000 }); if (this.up) this.send({ t: 'op', m: { op: 'storage', id: C.randomUUID() } }); return p; }
   weather() { const p = this.job('forecast', {}); if (this.up) this.send({ t: 'op', m: { op: 'forecast', id: C.randomUUID() } }); return p; }
 }
 module.exports = { Line, safeName, freeName };

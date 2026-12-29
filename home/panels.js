@@ -42,7 +42,9 @@ window.jarvisPanels = ({ os, open, note, sure, ask }) => {
     $('panel-s').textContent = 'Or just tell Jarvis, such as “the sound’s gone”.'; const g = mk('div', '', 'pgrid'); for (const [id, t] of Object.entries(await os.problems())) g.append(btn(t, async (e) => { const b = e.currentTarget; b.textContent = 'Looking…'; found(await os.look(id)); })); if (now !== 'fix') return;
     show(card('What’s wrong?', 'I’ll look first, then offer something safe to try. Nothing changes unless you press it.', g), card('Something else?', 'I can write a short report about how the laptop is working, for Claude to read.', row(btn('Send Claude a report', report))));
   };
-  os.onFiles((v) => { files = v; if (now === 'files' && !$('panel').hidden) P.files(); }); os.onBackup((v) => { back = v; if (now === 'backup' && !$('panel').hidden) P.backup(); });
+  // Only redrawn when something really changed, so a button is never swapped just as it's pressed.
+  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  os.onFiles((v) => { const d = differs(files, v); files = v; if (d && now === 'files' && !$('panel').hidden) P.files(); }); os.onBackup((v) => { const d = differs(back, v); back = v; if (d && now === 'backup' && !$('panel').hidden) P.backup(); });
   // Drop a file anywhere on the home screen to send it.
   let over = 0; const drop = (on) => $('drop').hidden = !on;
   addEventListener('dragover', (e) => { e.preventDefault(); if ([...e.dataTransfer.types].includes('Files')) { drop(true); clearTimeout(over); over = setTimeout(() => drop(false), 250); } });
