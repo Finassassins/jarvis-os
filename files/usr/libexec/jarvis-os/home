@@ -1,4 +1,6 @@
 #!/usr/bin/bash
 # Only for a real person's log-in, not the log-in screen or the first-start screen.
 [ "$(id -u)" -ge 1000 ] && [ "$(id -u)" -lt 60000 ] || { [ -n "${JARVIS_HOME_PICTURE:-}" ] || exit 0; }
+# Red, amber and green window buttons for every app. A look he has chosen himself is never replaced.
+for v in 3.0 4.0; do d=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-$v; { [ -e "$d/gtk.css" ] || [ -L "$d/gtk.css" ]; } || { mkdir -p "$d" && ln -s /usr/lib/jarvis-os/windows/gtk.css "$d/gtk.css"; } || true; done 2>/dev/null
 exec /usr/lib/jarvis-os/electron/electron /usr/lib/jarvis-os/home "$@"

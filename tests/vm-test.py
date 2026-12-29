@@ -78,6 +78,8 @@ ok "and knows nobody is signed in" '! shell /home/tester/.local/bin/claude auth 
 shell systemd-run --user --quiet ptyxis --new-window -- /usr/libexec/jarvis-os/set-up-claude
 for i in $(seq 40); do pgrep -u tester -f firefox >/dev/null && break; sleep 2; done; sleep 25
 ok "pressing sign in opens the web browser" 'pgrep -u tester -f firefox'
+ok "the coloured window buttons are on" '[ "$(readlink /home/tester/.config/gtk-4.0/gtk.css)" = /usr/lib/jarvis-os/windows/gtk.css ] && shell gsettings get org.gnome.desktop.wm.preferences button-layout | grep -q "close,minimize,maximize:"'
+ok "the desktop add-on that brings windows back is working" 'shell gnome-extensions info home@jarvis-os | grep -qw ACTIVE'
 say "note picture 3-sign-in"; sleep 5
 # The check-up, as his log-in would run it. There's no Nvidia card, Wi-Fi, battery or Bluetooth here, so those have to say so.
 CK=$(shell env ELECTRON_RUN_AS_NODE=1 $E -e 'const k=require("/usr/lib/jarvis-os/home/checkup.js");(async()=>{for(const i of k.AUTO){const x=await k.one(i);console.log(i+"="+x.ok+" "+x.text)}})()' 2>&1); while read -r l; do say "note check-up: $l"; done <<<"$CK"

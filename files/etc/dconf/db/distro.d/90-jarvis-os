@@ -5,6 +5,9 @@ clock-format='12h'
 show-battery-percentage=true
 enable-hot-corners=false
 
+[org/gnome/desktop/wm/preferences]
+button-layout='close,minimize,maximize:'
+
 [org/gnome/desktop/input-sources]
 sources=[('xkb', 'gb')]
 

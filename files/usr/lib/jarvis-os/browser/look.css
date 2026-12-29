@@ -19,6 +19,14 @@
   /* The address, in the middle until you go to type in it */
   #urlbar:not([focused], [breakout-extend]) #urlbar-input { text-align: center !important; }
 
+  /* Red closes, amber tucks away, green makes bigger, the same as every other window */
+  .titlebar-buttonbox { align-items: center !important; padding-inline: 8px !important; }
+  .titlebar-button { appearance: none !important; background: none !important; padding: 5px !important; margin: 0 !important; }
+  .titlebar-button > .toolbarbutton-icon { appearance: none !important; box-sizing: border-box !important; width: 15px !important; height: 15px !important; padding: 3px !important; margin: 0 !important; border-radius: 99px !important; background-color: var(--dot) !important; color: #07131E !important; stroke: #07131E !important; }
+  .titlebar-close { --dot: #F2645A; } .titlebar-min { --dot: #FFB84D; } .titlebar-max, .titlebar-restore { --dot: #4CCB73; }
+  .titlebar-button:hover > .toolbarbutton-icon { background-size: 11px !important; } .titlebar-button:not(:hover) > .toolbarbutton-icon { background-size: 0 0 !important; }
+  .titlebar-button:-moz-window-inactive:not(:hover) { --dot: #3A5870; }
+
   /* Every menu and drop-down */
   menupopup, panel {
     color-scheme: dark !important;

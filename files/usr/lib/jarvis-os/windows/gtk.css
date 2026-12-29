@@ -1,0 +1,9 @@
+/* Window buttons on Jarvis OS: red closes, amber tucks away, green makes bigger. The little sign shows when you point at one. */
+windowcontrols > button, headerbar button.titlebutton { min-width: 24px; min-height: 24px; padding: 0; margin: 0 1px; background: none; box-shadow: none; border: none; }
+windowcontrols > button > image, headerbar button.titlebutton > image { min-width: 15px; min-height: 15px; padding: 0; margin: 0; border-radius: 99px; color: transparent; -gtk-icon-shadow: none; }
+windowcontrols > button.close > image, headerbar button.titlebutton.close > image { background: #F2645A; }
+windowcontrols > button.minimize > image, headerbar button.titlebutton.minimize > image { background: #FFB84D; }
+windowcontrols > button.maximize > image, headerbar button.titlebutton.maximize > image { background: #4CCB73; }
+windowcontrols > button:hover > image, windowcontrols > button:focus-visible > image, headerbar button.titlebutton:hover > image { color: #07131E; }
+windowcontrols > button:active > image, headerbar button.titlebutton:active > image { opacity: .7; }
+windowcontrols:backdrop > button:not(:hover) > image, headerbar:backdrop button.titlebutton:not(:hover) > image { background: #3A5870; }
