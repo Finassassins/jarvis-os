@@ -32,11 +32,12 @@ class Vision {
   }
   start() {
     clearTimeout(this.idle); if (this.proc) return this.up; const dir = fs.mkdtempSync(path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), 'jarvis-vision-')); this.sock = path.join(dir, 'v.sock');   // a private socket, not a network port
-    const p = this.proc = spawn('setpriv', ['--pdeathsig', 'TERM', '--', this.bin, '-m', this.model(), '--host', this.sock, '-c', '8192', '-np', '1', '--jinja', '--no-webui', '--offline', '--cache-ram', '256', '--no-slots'], { stdio: 'ignore', env: { ...process.env, LD_LIBRARY_PATH: path.dirname(this.bin), HTTP_PROXY: '', HTTPS_PROXY: '' } });
+    // Stopped outright: two polite stops close together (closing the home screen sends both) can freeze it with 3 GB held. It has nothing to save.
+    const p = this.proc = spawn('setpriv', ['--pdeathsig', 'KILL', '--', this.bin, '-m', this.model(), '--host', this.sock, '-c', '8192', '-np', '1', '--jinja', '--no-webui', '--offline', '--cache-ram', '256', '--no-slots'], { stdio: 'ignore', env: { ...process.env, LD_LIBRARY_PATH: path.dirname(this.bin), HTTP_PROXY: '', HTTPS_PROXY: '' } });
     const gone = () => { if (this.proc === p) this.proc = null; fs.rmSync(dir, { recursive: true, force: true }); }; this.dir = dir; p.on('error', gone); p.on('exit', gone);
     this.up = (async () => { for (let i = 0; i < 600 && this.proc === p; i++) { if (await new Promise((ok) => http.get({ agent: false, socketPath: this.sock, path: '/health', timeout: 2000 }, (r) => { r.resume(); ok(r.statusCode === 200); }).on('error', () => ok(false)))) return true; await new Promise((k) => setTimeout(k, 200)); } return false; })(); return this.up;
   }
-  end() { clearTimeout(this.idle); if (this.proc) { this.proc.kill(); fs.rmSync(this.dir, { recursive: true, force: true }); } this.proc = null; }
+  end() { clearTimeout(this.idle); if (this.proc) { this.proc.kill('SIGKILL'); fs.rmSync(this.dir, { recursive: true, force: true }); } this.proc = null; }
   rest() { clearTimeout(this.idle); this.idle = setTimeout(() => this.end(), IDLE); }   // gives the memory back after ten quiet minutes
   /** One reply from the model: words are passed on as they come; anything it wants done is returned. */
   ask(messages) {

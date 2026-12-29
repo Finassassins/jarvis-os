@@ -35,3 +35,14 @@ test('check-up: finds drives inside the laptop, and only calls them locked when 
   A.deepEqual(K.inside(d, ['sda']), ['nvme0n1']); A.equal(K.shut('nvme0n1', d), true); w('nvme0n1/nvme0n1p2/ro', '0'); A.equal(K.shut('nvme0n1', d), false); });
 test('check-up: keeps only plain answers', () => { const K = require('../checkup'), f = path.join(tmp(), 'c.json'), r = K.keep({ wifi: { ok: true, text: 'x'.repeat(500), extra: 1 }, evil: { ok: true, text: 'no' }, sound: { ok: 'yes', text: 'no' }, mic: { ok: false, text: 'quiet', fix: 'try again' } }, '7', f), s = JSON.parse(fs.readFileSync(f)); A.deepEqual(Object.keys(s.items), ['wifi', 'mic']); A.equal(s.items.wifi.text.length, 200); A.equal(r.done, false); A.equal(r.bad, 1); A.equal(K.last('/nope'), null); });
 test('check-up: a made-up check does nothing', async () => { const K = require('../checkup'); for (const id of ['', 'constructor', '../x']) A.equal(await K.one(id), null); });
+test('Vision always stops, even if it ignores being asked', async () => {   // it once froze holding 3 GB when two stops came together
+  const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'stop-')), bin = path.join(d, 'stubborn');
+  fs.writeFileSync(bin, `#!/bin/bash\ntrap '' TERM INT\necho $$ > '${d}/pid.new'; mv '${d}/pid.new' '${d}/pid'\nwhile :; do read -rt 1 <> <(:); done\n`, { mode: 0o755 });
+  const wait = async (f) => { for (let i = 0; i < 100; i++) { if (f()) return true; await new Promise((k) => setTimeout(k, 50)); } return false; }, there = () => fs.existsSync(`${d}/pid`), alive = (p) => { try { return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${p}/status`, 'utf8')); } catch { return false; } };
+  const make = `const {Vision}=require(${JSON.stringify(require.resolve('../vision'))});const v=Object.assign(Object.create(Vision.prototype),{bin:${JSON.stringify(bin)},model:()=>'x'});v.start();`;
+  for (const [how, more] of [['told to stop', 'setTimeout(()=>{v.end();},700);setTimeout(()=>{},60000);'], ['the home screen is gone', 'setTimeout(()=>{},60000);']]) {
+    fs.rmSync(`${d}/pid`, { force: true }); const k = spawn(process.execPath, ['-e', make + more], { stdio: 'ignore' }); A.ok(await wait(there), 'it started');
+    const p = fs.readFileSync(`${d}/pid`, 'utf8').trim(); A.ok(alive(p)); if (how !== 'told to stop') k.kill('SIGKILL'); const off = await wait(() => !alive(p)); k.kill('SIGKILL'); if (!off) process.kill(Number(p), 'SIGKILL'); A.ok(off, how);
+  }
+  fs.rmSync(d, { recursive: true, force: true });
+});
