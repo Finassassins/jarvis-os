@@ -9,6 +9,7 @@ ok "Electron has every library it needs" '! ldd /usr/lib/jarvis-os/electron/elec
 ok "voice engine" 'cd /tmp && ELECTRON_RUN_AS_NODE=1 /usr/lib/jarvis-os/electron/electron -e "require(\"/usr/lib/jarvis-os/voice/node_modules/sherpa-onnx-node\");require(\"/usr/lib/jarvis-os/home/ears.js\")" && command -v espeak-ng wpctl gdbus setpriv findmnt'
 ok "Vision engine" 'LD_LIBRARY_PATH=/usr/lib/jarvis-os/llama /usr/lib/jarvis-os/llama/llama-server --version && ! ldd /usr/lib/jarvis-os/llama/{llama-server,libggml-vulkan.so} | grep "not found"'
 ok "web browser" 'rpm -q firefox && [ -f /usr/share/applications/org.mozilla.firefox.desktop ] && grep -q "^x-scheme-handler/https=org.mozilla.firefox.desktop" /etc/xdg/mimeapps.list && jq -e . /etc/firefox/policies/policies.json && command -v ptyxis'
+ok "web browser look" '[ -r /usr/lib/jarvis-os/browser/look.css ] && [ -r /usr/lib64/firefox/jarvis-os.cfg ] && grep -q jarvis-os.cfg /usr/lib64/firefox/defaults/pref/jarvis-os.js'
 ok "Steam" 'rpm -q steam steam-devices'
 ok "files, backup, fixing and game mode have what they need" '[ -f /usr/lib/jarvis-os/link/key.js ] && [ -f /usr/lib/jarvis-os/home/panels.js ] && [ -f /usr/lib/jarvis-os/home/motion.js ] && [ -f /usr/lib/jarvis-os/home/lights.js ] && [ -f /usr/lib/jarvis-os/home/notes.js ] && command -v tar gzip pactl wpctl rfkill bluetoothctl nmcli gsettings ps && asusctl profile set --help'
 ok "the keyboard light can be told to stay dark in sleep" 'asusctl aura power keyboard --help | grep -q -- --awake && asusctl aura power lightbar --help'

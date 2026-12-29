@@ -1,0 +1,44 @@
+/* How the web browser looks on Jarvis OS: soft rounded menus in the home screen's colours. Web pages keep their own look. */
+@-moz-document url-prefix("chrome://") {
+  :root {
+    --j-ground: #0B1B2B; --j-card: #12283B; --j-raise: #1D3A51; --j-line: #2C4A60; --j-deep: #07131E; --j-text: #EDF5F8; --j-soft: #A9BECB; --j-cyan: #5CE1F0;
+    accent-color: var(--j-cyan) !important;
+  }
+  :root[windowtype="navigator:browser"]:not([privatebrowsingmode]) {   /* private windows keep their own colours, so he can tell */
+    color-scheme: dark !important;
+    --toolbox-background-color: var(--j-ground) !important; --toolbox-background-color-inactive: var(--j-ground) !important; --toolbox-text-color: var(--j-text) !important; --toolbox-text-color-inactive: var(--j-soft) !important;
+    --toolbar-background-color: var(--j-ground) !important; --toolbar-text-color: var(--j-text) !important; --toolbarbutton-icon-fill: var(--j-text) !important;
+    --toolbarbutton-border-radius: 10px !important; --toolbarbutton-background-color-hover: var(--j-raise) !important; --toolbarbutton-background-color-active: var(--j-line) !important;
+    --toolbar-field-background-color: var(--j-deep) !important; --toolbar-field-background-color-focus: var(--j-card) !important; --toolbar-field-text-color: var(--j-text) !important; --toolbar-field-text-color-focus: var(--j-text) !important;
+    --toolbar-field-border-color: var(--j-line) !important; --toolbar-field-border-color-focus: var(--j-cyan) !important; --chrome-content-separator-color: var(--j-line) !important; --tabs-navbar-separator-color: transparent !important;
+    --tab-border-radius: 10px !important; --tab-background-color-selected: var(--j-raise) !important; --tab-text-color-selected: var(--j-text) !important; --tab-background-color-hover: var(--j-card) !important; --tab-border-color-selected: transparent !important; --tab-box-shadow-selected: none !important;
+    --sidebar-background-color: var(--j-ground) !important; --sidebar-text-color: var(--j-text) !important; --sidebar-border-color: var(--j-line) !important;
+    --urlbarview-background-color-selected: var(--j-cyan) !important; --urlbarview-text-color-selected: var(--j-deep) !important; --urlbarview-background-color-hover: var(--j-raise) !important; --urlbarview-row-border-radius: 10px !important; --urlbarview-border-radius: 16px !important; --urlbarview-separator-color: var(--j-line) !important;
+    --focus-outline-color: var(--j-cyan) !important; --link-color: var(--j-cyan) !important; --color-accent-primary: var(--j-cyan) !important; --color-accent-primary-hover: #8BEAF5 !important; --color-accent-primary-active: #B4F2F9 !important; --button-text-color-primary: var(--j-deep) !important;
+  }
+  /* The address, in the middle until you go to type in it */
+  #urlbar:not([focused], [breakout-extend]) #urlbar-input { text-align: center !important; }
+
+  /* Every menu and drop-down */
+  menupopup, panel {
+    color-scheme: dark !important;
+    --panel-background-color: var(--j-card) !important; --panel-text-color: var(--j-text) !important; --panel-border-color: var(--j-line) !important; --panel-separator-color: var(--j-line) !important; --panel-icon-fill: var(--j-text) !important;
+    --panel-footer-background-color: transparent !important; --text-color-deemphasized: var(--j-soft) !important;
+    --panel-menuitem-border-radius: 9px !important; --panel-menuitem-padding: 8px 12px !important; --panel-menuitem-margin: 0 6px !important;
+  }
+  @media (-moz-gtk-csd-transparency-available) {
+    menupopup, panel { --panel-border-radius: 16px !important; --panel-box-shadow-margin: 18px !important; --panel-box-shadow: 0 6px 16px rgba(2, 8, 14, .5) !important; }
+    tooltip { --panel-border-radius: 9px !important; }
+  }
+  menupopup { --panel-padding: 6px !important; --menuitem-border-radius: 9px !important; --menuitem-padding-block: 7px !important; --menuitem-padding-inline: 12px !important; }
+  menupopup > menuseparator, panel toolbarseparator { margin-inline: 12px !important; }
+
+  #appMenu-fxa-sign-in-promo, #appMenu-mainView .proton-zap { display: none !important; }   /* an advert for Firefox accounts */
+
+  /* What you're pointing at: solid cyan with dark words */
+  :is(menuitem, menu)[_moz-menuactive]:not([disabled]) { background-color: var(--j-cyan) !important; color: var(--j-deep) !important; --menuitem-icon-fill: var(--j-deep) !important; --text-color-deemphasized: var(--j-deep) !important; }
+  panel .subviewbutton:not([disabled]):is(:hover, :focus-visible, [open]) { background-color: var(--j-cyan) !important; color: var(--j-deep) !important; fill: var(--j-deep) !important; outline: none !important; --text-color-deemphasized: var(--j-deep) !important; --panel-icon-fill: var(--j-deep) !important; --toolbarbutton-icon-fill: var(--j-deep) !important; }
+}
+@-moz-document url("about:home"), url("about:newtab") {
+  :root, body { background-color: #0B1B2B !important; --newtab-background-color: #0B1B2B !important; --newtab-background-color-secondary: #12283B !important; }
+}
