@@ -14,3 +14,8 @@ test('reaching the Mac', async () => { const s = net.createServer().listen(0, '1
 test('only secure links are used', () => { const f = path.join(tmp(), 'links.json'); fs.writeFileSync(f, JSON.stringify({ sweep: 'file:///etc/passwd', ok: 'https://example.com' })); A.deepEqual(S.links(f), { ok: 'https://example.com' }); });
 test('the greeting uses the name on the login', () => { A.equal(S.firstName('root:x:0:0:Super User:/root:/bin/sh\nsam:x:1000:1000:Sam Smith,,,:/home/sam:/bin/bash', 'sam'), 'Sam'); A.equal(S.firstName('sam:x:1:1::/h:/b', 'sam'), 'Sam'); });
 test('the update note is read safely', () => { const f = path.join(tmp(), 'u.json'); fs.writeFileSync(f, JSON.stringify({ state: 'available', text: 'x'.repeat(999), new: 7 })); const u = S.update(f); A.equal(u.state, 'available'); A.equal(u.version, 7); A.equal(u.text.length, 200); fs.writeFileSync(f, JSON.stringify({ state: 'rm -rf', text: '' })); A.equal(S.update(f), null); A.equal(S.update('/nope'), null); });
+test('every app is on every home screen, once', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), tiles = [...read('index.html').matchAll(/class="tile[^"]*"[^>]*data-t="([^"]+)"/g)].map((m) => m[1]), js = read('homes.js');
+  const about = [...js.match(/const ABOUT = \{(.*)\};/)[1].matchAll(/(?:'([^']+)'|(\b\w+)): \['/g)].map((m) => m[1] || m[2]), shelves = js.match(/const SHELVES = (\[.*?\]\]\])/)[1], on = [...shelves.matchAll(/\['[^']+', \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/[\w]+/g));
+  A.ok(tiles.length >= 17); A.deepEqual([...about].sort(), [...tiles].sort()); A.deepEqual([...on].sort(), [...tiles].sort());
+});

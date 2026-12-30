@@ -2,6 +2,7 @@
 <html lang="en-GB"><head><meta charset="utf-8"><title>Jarvis</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; worker-src 'self'">
 <link rel="stylesheet" href="home.css"></head><body>
+<canvas id="scene-still" aria-hidden="true" hidden></canvas><canvas id="scene-live" aria-hidden="true" hidden></canvas>
 <svg id="scene" aria-hidden="true" width="1440" height="810" viewBox="0 0 1440 810">
 <path fill="#122B40" d="M-900 690V505H0v185zM1440 520h900v170h-900z"/>
 <g fill="#9DB8C9"><circle cx="720" cy="120" r="1.5"/><circle cx="802" cy="210" r="1"/><circle cx="884" cy="96" r="2"/><circle cx="946" cy="262" r="1.5"/><circle cx="1010" cy="150" r="1"/><circle cx="768" cy="320" r="1.5"/><circle cx="1396" cy="190" r="2"/><circle cx="1400" cy="400" r="1"/><circle cx="1070" cy="104" r="1.5"/><circle cx="900" cy="370" r="1"/><circle cx="1330" cy="110" r="1"/></g>
@@ -36,7 +37,7 @@
 <g class="win" id="w-five"><path class="glass" d="M812 590h50v44h-50z"/><path class="bars" d="M837 590v44"/><text x="837" y="664"></text></g>
 <g class="win" id="w-backup"><path class="glass" d="M1156 604h38v40h-38zM1204 604h38v40h-38z"/><path class="bars" d="M1175 604v40M1223 604v40M1156 624h38M1204 624h38"/><text x="1199" y="672"></text></g>
 </svg>
-<header><div class="brand">JARVIS OS</div><div class="chips"><div class="chip" id="c-kbd" hidden><i></i><span></span></div><div class="chip" id="c-bat" hidden><i></i><span></span></div><div id="clock"></div><button class="pill" id="c-check"><i></i><span>Check-up</span></button><button class="pill" id="voice" aria-pressed="false">Voice: off</button><button class="pill" id="windows">Restart into Windows</button><button class="pill" id="lock">Lock</button><button class="pill" id="off">Turn off</button></div></header>
+<header><div class="brand">JARVIS OS</div><div class="chips"><div class="chip" id="c-kbd" hidden><i></i><span></span></div><div class="chip" id="c-bat" hidden><i></i><span></span></div><div id="clock"></div><button class="pill" id="c-check"><i></i><span>Check-up</span></button><button class="pill" id="voice" aria-pressed="false">Voice: off</button><button class="pill" id="home-pick">Home screens</button><button class="pill" id="windows">Windows</button><button class="pill" id="lock">Lock</button><button class="pill" id="off">Turn off</button></div></header>
 <main>
 <section id="left">
 <h1 id="hello">Evening.</h1>
@@ -48,6 +49,8 @@
 <section id="checkup" hidden aria-label="Laptop check-up"><div id="checkbar"><b>Laptop check-up</b><span id="checksum" role="status"></span><button class="pill" id="check-again">Start again</button><button class="pill" id="check-close">Close</button></div><div id="checks"></div></section>
 <section id="panel" hidden aria-labelledby="panel-t"><div id="panelbar"><b id="panel-t"></b><span id="panel-s" role="status"></span><button class="pill" id="panel-close">Close</button></div><div id="panel-body"></div></section>
 </main>
+<section id="stage" aria-label="Apps" hidden></section>
+<div id="mini" aria-hidden="true"><i></i><div><b></b><span></span></div></div>
 <nav id="tiles" aria-label="Apps">
 <button class="tile" data-t="chats" data-need=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lbl">Chats</span><span class="need"></span></button>
 <button class="tile" data-t="roof" data-need="mac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 19L12 9.500l9.500 9.500M15.500 13V5.500h4V17M14.800 5.500h5.400M6 19v-3.500M17.500 3V2"/></svg><span class="lbl">The Rooftop</span><span class="need"></span></button>
@@ -68,8 +71,9 @@
 <button class="tile" data-t="game" data-need=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l9-11h-6z"/></svg><span class="lbl">Game mode</span><span class="need"></span></button>
 </nav>
 <ul id="lights" class="hide" aria-label="What’s working"></ul>
+<dialog id="homes" aria-labelledby="homes-t"><h2 id="homes-t">Home screens</h2><p>Pick one. You can change it any time. On a controller, L1 and R1 switch between them.</p><div id="homes-list"></div><div class="row"><button class="pill" id="homes-no">Close</button></div></dialog>
 <dialog id="sure"><h2 id="sure-t"></h2><p id="sure-p"></p><div class="row"><button class="pill" id="sure-no">Cancel</button><button class="pill main" id="sure-yes"></button></div></dialog>
 <dialog id="linkbox" aria-labelledby="link-t"><h2 id="link-t"></h2><p id="link-p" role="status"></p><div id="link-code" hidden></div><div class="row"><button class="pill" id="link-no">Cancel</button><button class="pill main" id="link-yes" hidden></button></div></dialog>
 <div id="drop" hidden><span>Drop to send to the Mac</span></div>
 <div id="intro" hidden><div id="intro-core"><svg class="corepic" viewBox="0 0 220 220" aria-hidden="true"><circle class="track" cx="110" cy="110" r="104"/><circle class="arc1" cx="110" cy="110" r="104"/><circle class="track2" cx="110" cy="110" r="82"/><circle class="arc2" cx="110" cy="110" r="82"/><circle class="halo" cx="110" cy="110" r="52"/><circle class="heart" cx="110" cy="110" r="34"/><circle class="eye" cx="110" cy="110" r="12"/></svg></div><div id="intro-name">JARVIS OS</div><div id="intro-hi"></div><div id="intro-skip">Press any key to skip</div></div>
-<script src="voice.js"></script><script src="checkup-screen.js"></script><script src="roof-panel.js"></script><script src="panels.js"></script><script src="intro.js"></script><script src="motion.js"></script><script src="home.js"></script></body></html>
+<script src="voice.js"></script><script src="checkup-screen.js"></script><script src="roof-panel.js"></script><script src="panels.js"></script><script src="intro.js"></script><script src="motion.js"></script><script src="scenes.js"></script><script src="homes.js"></script><script src="home.js"></script></body></html>
