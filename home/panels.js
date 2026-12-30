@@ -48,9 +48,11 @@ window.jarvisPanels = ({ os, open, note, sure, ask }) => {
   // Drop a file anywhere on the home screen to send it.
   let over = 0; const drop = (on) => $('drop').hidden = !on;
   addEventListener('dragover', (e) => { e.preventDefault(); if ([...e.dataTransfer.types].includes('Files')) { drop(true); clearTimeout(over); over = setTimeout(() => drop(false), 250); } });
+  // ---- The Rooftop
+  P.roof = window.jarvisRoof({ os, body, sub: $('panel-s'), mk, btn, note, fail, here: () => now === 'roof' });
   addEventListener('drop', async (e) => { e.preventDefault(); drop(false); const l = [...e.dataTransfer.files]; if (!l.length) return; if (!files.up) return note('I can’t reach the Mac just now, so I haven’t sent it.'); note('Sending…'); try { const s = await os.dropFiles(l); note(s.length === 1 ? `${s[0]} is on the Mac.` : `${s.length} files are on the Mac.`); } catch (x) { fail(x); } });
   os.backup().then((v) => { back = back || v; });
   $('panel-close').onclick = () => { typing = false; now = ''; show(); open(false); };
-  return { files: () => { os.files().then((v) => { files = v; if (now === 'files') P.files(); }); go('files', 'Files to and from the Mac'); }, backup: () => { back = null; go('backup', 'Backup'); }, fix: () => go('fix', 'Fix a problem'), left: () => { typing = false; now = ''; show(); },
+  return { files: () => { os.files().then((v) => { files = v; if (now === 'files') P.files(); }); go('files', 'Files to and from the Mac'); }, backup: () => { back = null; go('backup', 'Backup'); }, fix: () => go('fix', 'Fix a problem'), roof: () => go('roof', 'The Rooftop'), left: () => { typing = false; now = ''; show(); },
     words: () => (!back ? '' : back.doing ? 'Backing up…' : !back.on ? 'Not set up' : back.why && back.mac ? 'Needs a look' : back.last ? day(back.last.at).split(',')[0] : 'Waiting for the Mac') };
 };

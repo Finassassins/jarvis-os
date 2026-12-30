@@ -10,7 +10,7 @@
 
 - **Files and backup:** home/courier.js keeps a line open to the Mac (home/line.js), with the key link/key.js hands it. home/backup.js locks his files and sends them down it. home/panels.js draws those pages.
 - **Fixing things:** home/doctor.js looks, and holds the only list of fixes it may run. home/game.js is game mode. home/intro.js is the start-up film.
-- **Rooftops and the brain:** home/lights.js decides which windows are lit, only from things really checked. home/motion.js is the smoke and Tommy's tail, off in Game mode and battery saver. home/notes.js copies the brain from the Mac, read only, and picks the notes that fit a question.
+- **Rooftops and the brain:** home/lights.js decides which windows are lit, only from things really checked. home/motion.js is the smoke and Tommy's tail, off in Game mode and battery saver. home/notes.js copies the brain from the Mac, read only, and picks the notes that fit a question. home/roof.js and home/roof-panel.js are The Rooftop, the Claudes' group chat, read from the Mac over the same line.
 - **Windows and the web browser:** files/usr/lib/jarvis-os/windows/gtk.css is the red, amber and green buttons, browser/look.css beside it is the browser's look (loaded by lib64/firefox/jarvis-os.cfg). The desktop add-on home@jarvis-os shows a button for each window that is tucked away.
 
 ## Want to change...
