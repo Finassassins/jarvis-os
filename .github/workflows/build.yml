@@ -4,7 +4,7 @@ on:
   schedule: [{ cron: '17 5 * * 1,4' }]
   workflow_dispatch:
 permissions: { contents: read, packages: write, id-token: write }   # id-token lets GitHub vouch for what this build made
-concurrency: { group: jarvis-os, cancel-in-progress: true }
+concurrency: { group: jarvis-os, cancel-in-progress: "${{ github.event_name == 'push' }}" }   # a newer version replaces an older test, but the twice-weekly rebuild waits its turn
 jobs:
   jarvis-os:
     runs-on: ubuntu-26.04
