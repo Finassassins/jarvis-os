@@ -44,7 +44,8 @@ app.whenReady().then(() => {
   ipcMain.handle('send-files', async (e) => { if (!mine(e)) return []; const r = await dialog.showOpenDialog(win, { title: 'Send to the Mac', buttonLabel: 'Send', defaultPath: os.homedir(), properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : files(r.filePaths); });
   ipcMain.handle('backup', (e) => (mine(e) ? backup.view() : null)); ipcMain.handle('backup-set', (e, p) => (mine(e) ? backup.setUp(String(p)) : null)); ipcMain.handle('backup-now', (e) => (mine(e) ? backup.now().then(() => true) : null)); ipcMain.handle('backup-bring', (e, n, p) => (mine(e) ? backup.bring(String(n), String(p)) : null));
   // The pictures page. Only the home screen can ask, and only for a picture that was on the list it was given.
-  const album = new Album(); session.defaultSession.protocol.handle('jarvis-picture', (q) => album.answer(q.url));
+  const album = new Album(); const { Games } = require('./games'), games = new Games({ start: sys.start }); session.defaultSession.protocol.handle('jarvis-picture', (q) => { const g = games.picture(q.url); return g ? album.give(g, 'image/jpeg') : album.answer(q.url); });
+  ipcMain.handle('games', (e) => (mine(e) ? games.list() : { games: [] })); ipcMain.handle('game-play', (e, id) => (mine(e) ? games.play(id) : false));
   ipcMain.handle('pictures', (e) => (mine(e) ? album.list() : { items: [], more: 0 })); ipcMain.handle('picture-send', async (e, id) => { if (!mine(e)) return null; const f = album.file(id); if (!f) throw new Error('That picture isn’t there any more.'); return (await files([f]))[0]; });
   ipcMain.handle('home-picture', (e, id) => (mine(e) ? (id === undefined ? album.chosen() : album.choose(id)) : 0));
   // The pocket library. Its books open in a window of their own, which can reach the books and nothing else: no internet, no files, no microphone.

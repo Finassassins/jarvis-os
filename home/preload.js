@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('os', {
   shelf: () => ipcRenderer.invoke('shelf'), shelfGet: (l) => ipcRenderer.invoke('shelf-get', [...l].map(String)), shelfDrop: (id) => ipcRenderer.invoke('shelf-drop', String(id)), shelfFind: (t) => ipcRenderer.invoke('shelf-find', String(t)), shelfOpen: (id, at) => ipcRenderer.invoke('shelf-open', String(id), at === undefined ? undefined : String(at)), onShelf: (f) => ipcRenderer.on('shelf', (e, m) => f(m)),
   reminders: () => ipcRenderer.invoke('reminders'), reminder: (t) => ipcRenderer.invoke('reminder', String(t)), reminderDrop: (id) => ipcRenderer.invoke('reminder-drop', Number(id)), onReminders: (f) => ipcRenderer.on('reminders', (e, l) => f(l)),
   homePicture: (id) => ipcRenderer.invoke('home-picture', id === undefined ? undefined : Number(id)),
+  games: () => ipcRenderer.invoke('games'), gamePlay: (id) => ipcRenderer.invoke('game-play', String(id)),
   command: (t) => ipcRenderer.invoke('command', String(t)),
   music: () => ipcRenderer.invoke('music'), musicPress: (w) => ipcRenderer.invoke('music-press', String(w)), musicHear: (t) => ipcRenderer.invoke('music-hear', String(t)), onMusic: (f) => ipcRenderer.on('music', (e, v) => f(v)),
   glow: (id) => ipcRenderer.invoke('glow', String(id)), game: (on) => ipcRenderer.invoke('game', on === true), intro: () => ipcRenderer.invoke('intro'),
