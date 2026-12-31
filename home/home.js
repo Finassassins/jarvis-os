@@ -111,6 +111,6 @@
   let waiting = null; os.onChat((m) => { if (m.t !== 'words' && waiting) { const f = waiting; waiting = null; setTimeout(f, 0); } });
   V.loud = (v) => { loud = v > 0; glow(); $('corebox').classList.toggle('live', v > 0); $('mini').classList.toggle('live', v > 0); document.documentElement.style.setProperty('--loud', (1 + Math.min(0.35, v * 1.6)).toFixed(3)); };
   const check = window.jarvisCheckup({ os, voice: window.jarvisVoice, open: (on) => { $('checkup').hidden = !on; $('chat').hidden = $('panel').hidden = true; } }); $('c-check').onclick = check.open; $('check-close').onclick = check.close; $('check-again').onclick = check.again;
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) shut(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat && !document.querySelector('dialog[open]')) shut(); });
   who(); clock(); setInterval(clock, 5000); const film = os.intro(); st = await os.status() || st; if (await film) window.jarvisIntro(st ? st.name : 'sir', $('hello').textContent.startsWith('Happy') ? 'Happy New Year' : 'Good ' + $('hello').textContent.split(/[,.]/)[0].toLowerCase()); draw(); if (st) { vs = { state: st.voice.state }; V.state(vs.state); paintVoice(); who(); } setInterval(look, 15000); setTimeout(look, 3000); $('box').focus();
 })();
