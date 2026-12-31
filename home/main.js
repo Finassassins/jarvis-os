@@ -1,6 +1,6 @@
-const { app, BrowserWindow, ipcMain, session, Notification, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, session, Notification, dialog, protocol } = require('electron');
 const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game } = require('./game'), doctor = require('./doctor'), { lights, bigDrive } = require('./lights'), { Notes } = require('./notes'), { Roof } = require('./roof'), fs = require('fs'), os = require('os');
-app.setName('jarvis-home');
+app.setName('jarvis-home'); const { Shelf } = require('./shelf'), { Album } = require('./album'); protocol.registerSchemesAsPrivileged([{ scheme: 'jarvis-picture', privileges: { secure: true, stream: true } }]);
 const PICTURE = process.env.JARVIS_HOME_PICTURE || '';   // used by the tests: save a picture of the screen, then close
 if (!app.requestSingleInstanceLock()) app.quit();
 let win = null; const tell = (ch, v) => { if (win && !win.isDestroyed()) win.webContents.send(ch, v); };
@@ -41,6 +41,22 @@ app.whenReady().then(() => {
   ipcMain.handle('files', (e) => (mine(e) ? courier.view() : null)); ipcMain.handle('fetch-file', (e, n) => (mine(e) ? courier.fetch(String(n)).then(path.basename) : null)); ipcMain.handle('drop-files', async (e, l) => { if (!mine(e)) return []; const s = await files(l); if (!s.length) throw new Error('Only files can be sent, not folders.'); return s; });
   ipcMain.handle('send-files', async (e) => { if (!mine(e)) return []; const r = await dialog.showOpenDialog(win, { title: 'Send to the Mac', buttonLabel: 'Send', defaultPath: os.homedir(), properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : files(r.filePaths); });
   ipcMain.handle('backup', (e) => (mine(e) ? backup.view() : null)); ipcMain.handle('backup-set', (e, p) => (mine(e) ? backup.setUp(String(p)) : null)); ipcMain.handle('backup-now', (e) => (mine(e) ? backup.now().then(() => true) : null)); ipcMain.handle('backup-bring', (e, n, p) => (mine(e) ? backup.bring(String(n), String(p)) : null));
+  // The pictures page. Only the home screen can ask, and only for a picture that was on the list it was given.
+  const album = new Album(); session.defaultSession.protocol.handle('jarvis-picture', (q) => album.answer(q.url));
+  ipcMain.handle('pictures', (e) => (mine(e) ? album.list() : { items: [], more: 0 })); ipcMain.handle('picture-send', async (e, id) => { if (!mine(e)) return null; const f = album.file(id); if (!f) throw new Error('That picture isn’t there any more.'); return (await files([f]))[0]; });
+  // The pocket library. Its books open in a window of their own, which can reach the books and nothing else: no internet, no files, no microphone.
+  let shelfWin = null; const shelf = new Shelf({ on: (v, why) => tell('shelf', { v, why }) }); shelf.busy = () => !!shelfWin && !shelfWin.isDestroyed();
+  const openBook = async (id, at) => {
+    const url = await shelf.where(id, at), here = (u) => { try { return new URL(u).origin === new URL(shelf.at).origin; } catch { return false; } };
+    if (!shelf.busy()) {
+      const s = session.fromPartition('library'); s.setPermissionRequestHandler((w, p, ok) => ok(false)); s.setPermissionCheckHandler(() => false); s.removeAllListeners('will-download'); s.on('will-download', (e) => e.preventDefault());
+      s.webRequest.onBeforeRequest((d, ok) => ok({ cancel: !(here(d.url) || /^(data|blob|chrome-extension):|^chrome:\/\/resources\//.test(d.url)) }));
+      const w = shelfWin = new BrowserWindow({ width: 1280, height: 860, backgroundColor: '#0B1B2B', title: 'Pocket library', autoHideMenuBar: true, webPreferences: { partition: 'library', contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true } });
+      w.webContents.on('will-navigate', (e) => { if (!here(e.url)) e.preventDefault(); }); w.webContents.setWindowOpenHandler(({ url: u }) => { if (here(u)) setImmediate(() => { if (!w.isDestroyed()) w.loadURL(u); }); return { action: 'deny' }; }); w.on('closed', () => { if (shelfWin === w) shelfWin = null; });
+    }
+    if (shelfWin.isMinimized()) shelfWin.restore(); shelfWin.show(); await shelfWin.loadURL('about:blank'); await shelfWin.loadURL(url); return true;
+  };
+  ipcMain.handle('shelf', (e) => (mine(e) ? shelf.view() : null)); ipcMain.handle('shelf-get', (e, l) => { if (mine(e)) shelf.want((Array.isArray(l) ? l : []).slice(0, 40).map(String)); }); ipcMain.handle('shelf-drop', (e, id) => (mine(e) ? shelf.drop(String(id)) : false)); ipcMain.handle('shelf-find', (e, t) => (mine(e) ? shelf.search(t) : [])); ipcMain.handle('shelf-open', (e, id, at) => (mine(e) ? openBook(String(id), at === undefined ? undefined : String(at)) : false));
   // Fixing a problem, and game mode.
   const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) });
   ipcMain.handle('problems', (e) => (mine(e) ? doctor.TITLES : {})); ipcMain.handle('problem', (e, t) => (mine(e) ? doctor.match(String(t)) : '')); ipcMain.handle('look', (e, id) => (mine(e) ? doctor.look(String(id)) : null)); ipcMain.handle('fix', (e, id) => (mine(e) ? doctor.fix(String(id), { rest: () => vision.end() }) : null));
@@ -64,7 +80,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('link-same', (e, same) => { if (mine(e) && linker) linker.confirm(same === true); }); ipcMain.on('link-stop', (e) => { if (mine(e)) endLink(); });
   ipcMain.on('stop', quiet); ipcMain.on('fresh', (e, id) => (id === 'vision' ? vision.fresh() : brain.fresh(String(id))));
-  app.on('will-quit', () => { vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
+  app.on('will-quit', () => { shelf.end(); vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
   // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
   if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');

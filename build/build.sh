@@ -50,6 +50,11 @@ cp -a /tmp/llama/llama-server /tmp/llama/LICENSE /tmp/llama/lib*.so* /usr/lib/ja
 rm -f /usr/lib/jarvis-os/llama/libggml-rpc.so* /usr/lib/jarvis-os/llama/lib*-{perplexity,quantize,bench,completion}-impl.so*
 chmod -R u=rwX,go=rX "$V" /usr/lib/jarvis-os/llama
 
+say "The pocket library's reader (Kiwix, GPL 3: github.com/kiwix/kiwix-tools). Books are fetched later, if he asks"
+get kiwix.tgz https://download.kiwix.org/release/kiwix-tools/kiwix-tools_linux-x86_64-3.8.2.tar.gz b0ae98dd344aa0469a15ab42feff6d5aafb79541a82fb4e2647c74b073123815
+mkdir -p /usr/lib/jarvis-os/kiwix; tar -xzf /tmp/kiwix.tgz -C /usr/lib/jarvis-os/kiwix --strip-components=1 --no-same-owner --wildcards '*/kiwix-serve'
+chmod 0755 /usr/lib/jarvis-os/kiwix/kiwix-serve
+
 find /usr/lib/jarvis-os -type d -exec chmod 0755 {} +
 find /usr/lib/jarvis-os/home /usr/lib/jarvis-os/link -type f -exec chmod 0644 {} +
 

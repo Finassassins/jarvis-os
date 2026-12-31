@@ -1,10 +1,10 @@
 // The pages that open over the tiles: files to and from the Mac, backup, and fixing a problem.
-window.jarvisPanels = ({ os, open, note, sure, ask }) => {
+window.jarvisPanels = ({ os, open, note, sure, ask, state = () => null }) => {
   const $ = (i) => document.getElementById(i), mk = (t, x, c) => { const e = document.createElement(t); if (x) e.textContent = x; if (c) e.className = c; return e; }, btn = (t, f, main) => { const b = mk('button', t, 'pill' + (main ? ' main' : '')); b.type = f ? 'button' : 'submit'; if (f) b.onclick = f; return b; }, row = (...l) => { const r = mk('div', '', 'row'); r.append(...l.filter(Boolean)); return r; };
   const card = (title, words, ...more) => { const c = mk('div', '', 'pcard'); c.append(mk('h3', title)); for (const w of [].concat(words || [])) if (w) c.append(mk('p', w)); c.append(...more.filter(Boolean)); return c; }, bar = (part) => { const o = mk('div', '', 'pbar'), i = mk('i'); o.setAttribute('role', 'progressbar'); if (part === null || part === undefined) o.classList.add('wait'); else { i.style.width = `${Math.round(part * 100)}%`; o.setAttribute('aria-valuenow', Math.round(part * 100)); } o.append(i); return o; };
   const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`), day = (t) => { const d = new Date(t), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5), h = d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?([ap])\.?m\.?/i, (m, a) => ' ' + a.toLowerCase() + 'm'); return (days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) + ', ' + h; };
   let now = '', files = { up: false, items: [], moving: null }, back = null, typing = false; const body = $('panel-body'), P = {}, show = (...l) => body.replaceChildren(...l.filter(Boolean));
-  const go = (id, title) => { now = id; typing = false; $('panel-t').textContent = title; open(true); P[id](); const f = body.querySelector('button,input'); if (f) f.focus(); };
+  const go = (id, title) => { now = id; typing = false; $('panel-t').textContent = title; $('panel').classList.toggle('wide', id === 'library' || id === 'pictures'); open(true); P[id](); const f = body.querySelector('button,input'); if (f) f.focus(); };
   const fail = (e) => note(String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''));
   // ---- files
   P.files = () => {
@@ -50,9 +50,12 @@ window.jarvisPanels = ({ os, open, note, sure, ask }) => {
   addEventListener('dragover', (e) => { e.preventDefault(); if ([...e.dataTransfer.types].includes('Files')) { drop(true); clearTimeout(over); over = setTimeout(() => drop(false), 250); } });
   // ---- The Rooftop
   P.roof = window.jarvisRoof({ os, body, sub: $('panel-s'), mk, btn, note, fail, here: () => now === 'roof' });
+  // ---- the library and the pictures
+  const kit = { os, body, sub: $('panel-s'), mk, btn, row, card, bar, size, note, fail, state };
+  P.library = window.jarvisLibrary({ ...kit, here: () => now === 'library' }); P.pictures = window.jarvisPictures({ ...kit, here: () => now === 'pictures' });
   addEventListener('drop', async (e) => { e.preventDefault(); drop(false); const l = [...e.dataTransfer.files]; if (!l.length) return; if (!files.up) return note('I can’t reach the Mac just now, so I haven’t sent it.'); note('Sending…'); try { const s = await os.dropFiles(l); note(s.length === 1 ? `${s[0]} is on the Mac.` : `${s.length} files are on the Mac.`); } catch (x) { fail(x); } });
   os.backup().then((v) => { back = back || v; });
   $('panel-close').onclick = () => { typing = false; now = ''; show(); open(false); };
-  return { files: () => { os.files().then((v) => { files = v; if (now === 'files') P.files(); }); go('files', 'Files to and from the Mac'); }, backup: () => { back = null; go('backup', 'Backup'); }, fix: () => go('fix', 'Fix a problem'), roof: () => go('roof', 'The Rooftop'), left: () => { typing = false; now = ''; show(); },
+  return { files: () => { os.files().then((v) => { files = v; if (now === 'files') P.files(); }); go('files', 'Files to and from the Mac'); }, backup: () => { back = null; go('backup', 'Backup'); }, fix: () => go('fix', 'Fix a problem'), roof: () => go('roof', 'The Rooftop'), library: () => go('library', 'Library'), pictures: () => go('pictures', 'Pictures'), left: () => { typing = false; now = ''; show(); },
     words: () => (!back ? '' : back.doing ? 'Backing up…' : !back.on ? 'Not set up' : back.why && back.mac ? 'Needs a look' : back.last ? day(back.last.at).split(',')[0] : 'Waiting for the Mac') };
 };

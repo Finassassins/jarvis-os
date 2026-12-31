@@ -1,5 +1,5 @@
 // Files to and from the Mac, the locked backup, fixing a problem, and game mode.
-const test = require('node:test'), A = require('node:assert'), fs = require('fs'), path = require('path'), C = require('crypto');
+const test = require('node:test'), A = require('node:assert'), fs = require('fs'), path = require('path'), C = require('crypto'), os = require('os');
 const { pretendMac, tmp, wait } = require('./pretend-mac'), { Line, safeName } = require('../line'), { Courier } = require('../courier'), B = require('../backup'), D = require('../doctor'), { Game, profile } = require('../game'), { identity, places } = require('../maclink'), S = require('../system');
 const hash = (d) => C.createHash('sha256').update(d).digest('hex');
 /** The Mac's file rules, kept in memory. newer: a Mac that files backups by itself. */
@@ -83,4 +83,24 @@ test('The Rooftop: only plain words, colours and small pictures get through', as
   const sent = [], r = new Roof({ line: () => ({ page: async (p) => (p === 'roof-count' ? { count: 3 } : {}), pageAct: async (...a) => { sent.push(a); return { ok: a[1] !== 'roof-react', text: 'No.' }; } }) });
   await r.news(); A.equal(r.count, 3); await r.say('  hi\n## fake heading '); A.deepEqual(sent[0], ['rooftop', 'roof-say', '', 'hi ## fake heading']); await A.rejects(r.say('  ')); await A.rejects(r.react(id, '👍'), /No\./); A.equal(await r.react(id, 'x'), false); await r.read(id); A.equal(r.count, 0); A.equal(await r.picture('../x'), '');
   await A.rejects(new Roof({ line: () => null }).talk(), /reach the Mac/);
+});
+test('the pocket library: only checked books from Kiwix, and searching them', async () => {
+  const { Shelf, BOOKS, newest, handbooks, plain } = require('../shelf'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-')), book = Buffer.from('a whole book'), sha = C.createHash('sha256').update(book).digest('hex');
+  const entry = (href, fl = '') => `<feed><entry><name>zimgit-water_en</name><flavour>${fl}</flavour><link type="application/x-zim" href="${href}" length="${book.length}" /></entry></feed>`; let href = 'https://lb.download.kiwix.org/zim/other/zimgit-water_en_2030-01.zim', body = book, asked = [];
+  const go = async (u) => { asked.push(u); return u.includes('/catalog/') ? new Response(entry(href)) : u.endsWith('.sha256') ? new Response(`${sha}  x`) : new Response(body); }, b = BOOKS.find((x) => x.id === 'zimgit-water_en');
+  A.equal((await newest(b, go)).url, 'https://download.kiwix.org/zim/other/zimgit-water_en_2030-01.zim');
+  for (const bad of ['https://evil.example/zim/other/zimgit-water_en_2030-01.zim', 'http://download.kiwix.org/zim/other/zimgit-water_en_2030-01.zim', 'https://download.kiwix.org/zim/other/../../x/zimgit-water_en_1.zim', 'https://download.kiwix.org/zim/other/something_else.zim']) { href = bad; await A.rejects(newest(b, go)); } href = 'https://download.kiwix.org/zim/other/zimgit-water_en_2030-01.zim';
+  let why = ''; const s = new Shelf({ dir, go, bin: '/bin/false', on: (v, w) => { if (w) why = w; } }), done = async () => { while (s.doing || s.queue.length) await new Promise((k) => setTimeout(k, 20)); };
+  s.want(['../../etc/passwd', 'nope']); A.equal(s.doing, null); s.want([b.id]); await done(); A.equal(why, ''); A.deepEqual(fs.readdirSync(dir), ['zimgit-water_en_2030-01.zim']); A.equal(s.view().books.find((x) => x.id === b.id).here, true);
+  A.equal(s.drop('../x'), false); fs.writeFileSync(path.join(dir, 'mine.txt'), 'x'); A.equal(s.drop(b.id), true); A.deepEqual(fs.readdirSync(dir), ['mine.txt']); await A.rejects(s.start(), /any books/);
+  const l = `var DATABASE = [\n{'_id': '1', 'ti': 'Purifying Water', 'dsc': "It's an \\'easy\\' guide", 'fp': ['Water (2).pdf']},\n{'_id': '2', 'ti': 'Knots', 'dsc': 'Rope', 'fp': ['K.pdf']}`; const r = handbooks(b, 'zimgit-water_en_2030-01', l, 'clean water'); A.equal(r.length, 1); A.equal(r[0].at, '/content/zimgit-water_en_2030-01/files/Water%20(2).pdf'); A.equal(r[0].text, "It's an 'easy' guide"); A.equal(plain('<b>a &amp; b</b>&#39;s'), "a & b 's"); fs.rmSync(dir, { recursive: true });
+});
+test('the pictures page only shows pictures, and only ones it listed', async () => {
+  const { Album } = require('../album'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'album-')); fs.mkdirSync(home + '/Pictures/Screenshots', { recursive: true }); fs.mkdirSync(home + '/From Mac'); for (const f of ['Pictures/a.jpg', 'Pictures/Screenshots/b.png', 'From Mac/c.webp', 'Pictures/notes.txt', 'Pictures/x.svg', 'Pictures/.hidden.png']) fs.writeFileSync(path.join(home, f), 'x'); fs.symlinkSync('/etc/passwd', home + '/Pictures/sneaky.png');
+  const a = new Album({ home }), l = a.list().items; A.deepEqual(l.map((x) => `${x.group}:${x.name}`).sort(), ['From the Mac:c.webp', 'Pictures:a.jpg', 'Screenshots:b.png']); A.ok(l.every((x) => !('f' in x)));
+  const r = a.answer('jarvis-picture://p/' + l[0].id); A.equal(r.status, 200); A.equal(await r.text(), 'x'); for (const u of ['jarvis-picture://p/99', 'jarvis-picture://p/../../etc/passwd', 'jarvis-picture://p/']) A.equal(a.answer(u).status, 404); fs.rmSync(home, { recursive: true });
+});
+test('the Sweep Book link comes from his own note, and only a Claude page will do', () => {
+  const K = ['https://claude.ai', 'artifact'].join('/'), { links } = require('../system'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'links-')), n = path.join(d, 'n.md'), l = (t, j) => { fs.writeFileSync(n, t); if (j) fs.writeFileSync(d + '/l.json', j); return links(d + '/l.json', n).sweep; };
+  A.equal(l(`- v1 is the real book: ${K}/AbCdEfGh12. More.`), `${K}/AbCdEfGh12`); A.equal(l('- the real book: https://claude.ai.evil.example/artifact/AbCdEfGh12'), undefined); A.equal(l(`- v2: ${K}/AbCdEfGh12`), undefined); A.equal(l('', '{"sweep":"https://example.com/mine"}'), 'https://example.com/mine');
 });

@@ -34,9 +34,10 @@ async function signedIn(bin = claudePath(), now = Date.now()) {
   const r = await run(bin, ['auth', 'status'], 15000); signed = { at: now, in: r.ok || /"loggedIn":\s*true/.test(r.out) }; return signed.in;
 }
 const linkApp = () => { const d = path.join(os.homedir(), '.local/share/jarvis-laptop/app'); return fs.existsSync(path.join(d, 'main.js')) ? d : ''; };
-/** The user's own links (such as the Sweep Book) stay on the laptop, not in the project. */
-function links(file = path.join(os.homedir(), '.config/jarvis-os/links.json')) {
-  try { const d = JSON.parse(fs.readFileSync(file, 'utf8')), out = {}; for (const [k, v] of Object.entries(d)) if (/^https:\/\//.test(v)) out[k] = v; return out; } catch { return {}; }
+/** The user's own links (such as the Sweep Book) stay on the laptop, not in the project. If he hasn't added one, his brain note about the book says which is the real one. */
+function links(file = path.join(os.homedir(), '.config/jarvis-os/links.json'), note = path.join(os.homedir(), 'Jarvis Brain/Sweep Book.md')) {
+  const out = {}; try { const d = JSON.parse(fs.readFileSync(file, 'utf8')); for (const [k, v] of Object.entries(d)) if (/^https:\/\//.test(v)) out[k] = v; } catch {}
+  if (!out.sweep) { const m = read(note).match(/\breal book: (https:\/\/claude\.ai\/artifact\/[A-Za-z0-9-]{8,60})(?![A-Za-z0-9-])/); if (m) out.sweep = m[1]; } return out;
 }
 
 /** The first name on this login, such as "Sam Smith" -> "Sam". */
@@ -59,7 +60,7 @@ const ACTIONS = {
   ...Object.fromEntries(['mac', 'pictures', '3d', 'library', 'maps', 'trading', 'ultron'].map((t) => [t, () => (linkApp() ? start(process.execPath, [LINK, `--open=${t}`]) : Promise.resolve(false))])),
   inbox: () => { const d = path.join(os.homedir(), 'From Mac'); fs.mkdirSync(d, { recursive: true }); return start('nautilus', ['--new-window', d]); }, report: () => start('xdg-open', [reportFile()]),
   signin: () => start('ptyxis', ['--new-window', '--', '/usr/libexec/jarvis-os/set-up-claude']),
-  sweep: () => (links().sweep ? start('xdg-open', [links().sweep]) : Promise.resolve(false)),
+  sweep: () => (links().sweep ? start('firefox', ['--new-window', links().sweep]) : Promise.resolve(false)),
   check: () => updater('check'), install: () => updater('install'),
   sleep: () => start('systemctl', ['suspend']),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),

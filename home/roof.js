@@ -23,7 +23,7 @@ class Roof {
   }
   async talk() { const t = tidy(((await this.get('rooftop')) || {}).talk); if (!t) throw new Error('The Rooftop isn’t there just now.'); return t; }
   async news() { try { const n = Number(((await this.get('roof-count')) || {}).count) || 0; if (n !== this.count) { this.count = n; this.on(); } } catch {} }
-  async picture(f) { if (!PIC.test(f)) return ''; if (this.pics.has(f)) return this.pics.get(f); const p = image(((await this.get('roof-pic:' + f)) || {}).pic, 'jpeg', 280000); { this.pics.set(f, p); if (this.pics.size > 40) this.pics.delete(this.pics.keys().next().value); } return p; }
+  async picture(f) { if (!PIC.test(f)) return ''; if (this.pics.has(f)) return this.pics.get(f); const p = image(((await this.get('roof-pic:' + f)) || {}).pic, 'jpeg', 280000); if (p) { this.pics.set(f, p); if (this.pics.size > 40) this.pics.delete(this.pics.keys().next().value); } return p; }
   /** The only three things the laptop can do up there: talk, react, and mark it read. A thumbs up on an idea counts as his yes, so that stays on the Mac and phone. */
   async act(act, arg, value) { const l = this.line(); if (!l) throw new Error('I can’t reach the Mac just now.'); const r = await l.pageAct('rooftop', act, arg, value); if (r.ok === false) throw new Error(words(r.text, 200) || 'That didn’t work.'); return true; }
   async say(t) { const w = words(String(t || '').replace(/\s+/g, ' '), 400); if (!w) throw new Error('Type something first.'); return this.act('roof-say', '', w); }
