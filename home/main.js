@@ -61,6 +61,7 @@ app.whenReady().then(() => {
   const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) });
   ipcMain.handle('problems', (e) => (mine(e) ? doctor.TITLES : {})); ipcMain.handle('problem', (e, t) => (mine(e) ? doctor.match(String(t)) : '')); ipcMain.handle('look', (e, id) => (mine(e) ? doctor.look(String(id)) : null)); ipcMain.handle('fix', (e, id) => (mine(e) ? doctor.fix(String(id), { rest: () => vision.end() }) : null));
   ipcMain.handle('report', async (e) => { if (!mine(e)) return null; const f = sys.reportFile(); fs.writeFileSync(f, await doctor.report(), { mode: 0o600 }); try { return { sent: true, name: (await courier.send([f]))[0] }; } catch { return { sent: false }; } });
+  const { Glow } = require('./glow'), glow = new Glow({ quiet: () => game.on }); ipcMain.handle('glow', (e, id) => { if (mine(e)) glow.talking(String(id)); }); app.on('will-quit', () => glow.end());
   ipcMain.handle('game', (e, on) => (mine(e) ? (on === true ? game.start() : game.stop()) : null));
   // The start-up film: once for each time he logs in.
   ipcMain.handle('intro', (e) => { if (!mine(e) || PICTURE) return false; try { fs.writeFileSync(path.join(process.env.XDG_RUNTIME_DIR || '', 'jarvis-seen-intro'), '', { flag: 'wx' }); return true; } catch { return false; } });

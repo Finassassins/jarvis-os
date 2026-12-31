@@ -104,3 +104,10 @@ test('the Sweep Book link comes from his own note, and only a Claude page will d
   const K = ['https://claude.ai', 'artifact'].join('/'), { links } = require('../system'), d = fs.mkdtempSync(path.join(os.tmpdir(), 'links-')), n = path.join(d, 'n.md'), l = (t, j) => { fs.writeFileSync(n, t); if (j) fs.writeFileSync(d + '/l.json', j); return links(d + '/l.json', n).sweep; };
   A.equal(l(`- v1 is the real book: ${K}/AbCdEfGh12. More.`), `${K}/AbCdEfGh12`); A.equal(l('- the real book: https://claude.ai.evil.example/artifact/AbCdEfGh12'), undefined); A.equal(l(`- v2: ${K}/AbCdEfGh12`), undefined); A.equal(l('', '{"sweep":"https://example.com/mine"}'), 'https://example.com/mine');
 });
+test('the keyboard lights follow who is talking, then go back to cyan', async () => {
+  const { Glow, HOME } = require('../glow'), sent = [], w = (ms) => new Promise((r) => setTimeout(r, ms)); let slow = 0, ok = true; const g = new Glow({ linger: 30, go: async (a) => { sent.push(a.at(-1)); await w(slow); return ok; } });
+  g.talking('jarvis'); await w(5); A.deepEqual(sent, []); g.talking('karen'); await w(5); g.talking(''); g.talking('karen'); await w(50); A.deepEqual(sent, ['ff2080']); g.talking(''); await w(50); A.deepEqual(sent, ['ff2080', HOME]);   // a breath between sentences doesn't flicker
+  slow = 20; g.talking('edith'); g.talking('friday'); g.talking('vision'); await w(80); A.deepEqual(sent.slice(2), ['6a3cff', 'ffa800']); g.talking('; rm -rf /'); await w(80); A.equal(sent.at(-1), HOME);
+  slow = 0; ok = false; const n = sent.length; for (let i = 0; i < 9; i++) { g.talking('karen'); await w(5); } A.ok(sent.length - n <= 4);   // no light to talk to: it gives up
+  const q = new Glow({ quiet: () => true, linger: 1, go: async () => A.fail() }); q.talking('karen'); await w(10);
+});
