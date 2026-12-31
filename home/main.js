@@ -61,6 +61,8 @@ app.whenReady().then(() => {
   };
   ipcMain.handle('shelf', (e) => (mine(e) ? shelf.view() : null)); ipcMain.handle('shelf-get', (e, l) => { if (mine(e)) shelf.want((Array.isArray(l) ? l : []).slice(0, 40).map(String)); }); ipcMain.handle('shelf-drop', (e, id) => (mine(e) ? shelf.drop(String(id)) : false)); ipcMain.handle('shelf-find', (e, t) => (mine(e) ? shelf.search(t) : [])); ipcMain.handle('shelf-open', (e, id, at) => (mine(e) ? openBook(String(id), at === undefined ? undefined : String(at)) : false));
   ipcMain.handle('reminders', (e) => (mine(e) ? reminders.view() : [])); ipcMain.handle('reminder', (e, t) => (mine(e) ? reminders.hear(String(t)) : null)); ipcMain.handle('reminder-drop', (e, id) => (mine(e) ? reminders.drop(Number(id)) : false));
+  // What's playing, from any app.
+  const { Music } = require('./music'), music = new Music({ on: (v) => tell('music', v) }); ipcMain.handle('music', (e) => (mine(e) ? music.view() : null)); ipcMain.handle('music-press', (e, w) => (mine(e) ? music.press(String(w)) : false)); ipcMain.handle('music-hear', (e, t) => (mine(e) ? music.hear(t) : null)); app.on('will-quit', () => music.end());
   // Fixing a problem, and game mode.
   const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) });
   ipcMain.handle('problems', (e) => (mine(e) ? doctor.TITLES : {})); ipcMain.handle('problem', (e, t) => (mine(e) ? doctor.match(String(t)) : '')); ipcMain.handle('look', (e, id) => (mine(e) ? doctor.look(String(id)) : null)); ipcMain.handle('fix', (e, id) => (mine(e) ? doctor.fix(String(id), { rest: () => vision.end() }) : null));
@@ -85,7 +87,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('link-same', (e, same) => { if (mine(e) && linker) linker.confirm(same === true); }); ipcMain.on('link-stop', (e) => { if (mine(e)) endLink(); });
   ipcMain.on('stop', quiet); ipcMain.on('fresh', (e, id) => (id === 'vision' ? vision.fresh() : brain.fresh(String(id))));
-  app.on('will-quit', () => { reminders.end(); shelf.end(); vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { reminders.begin(); talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
+  app.on('will-quit', () => { reminders.end(); shelf.end(); vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { reminders.begin(); music.begin(); talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
   // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
   if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');

@@ -14,6 +14,7 @@ ok "coloured window buttons" '[ -r /usr/lib/jarvis-os/windows/gtk.css ] && grep 
 ok "Steam" 'rpm -q steam steam-devices'
 ok "files, backup, fixing and game mode have what they need" '[ -f /usr/lib/jarvis-os/link/key.js ] && [ -f /usr/lib/jarvis-os/home/panels.js ] && [ -f /usr/lib/jarvis-os/home/motion.js ] && [ -f /usr/lib/jarvis-os/home/lights.js ] && [ -f /usr/lib/jarvis-os/home/notes.js ] && command -v tar gzip pactl wpctl rfkill bluetoothctl nmcli gsettings ps && asusctl profile set --help'
 ok "the keyboard light can be told to stay dark in sleep" 'asusctl aura power keyboard --help | grep -q -- --awake && asusctl aura power lightbar --help'
+ok "music controls" 'playerctl --version && command -v setpriv wpctl'
 ok "ASUS tools" 'rpm -q asusctl && [ -f /usr/lib/systemd/system/asusd.service ]'
 ok "Nvidia driver, signed" 'modinfo -F signer $(find /usr/lib/modules -name "nvidia.ko*" | head -1) | grep -qi ublue'
 ok "WiFi driver for the MT7922" 'find /usr/lib/modules -name "mt7921e.ko*" | grep -q .'

@@ -8,6 +8,7 @@ say "ASUS tools, and the first-start screen where the user makes their own log-i
 curl -fsSL "https://copr.fedorainfracloud.org/coprs/lukenukem/asus-linux/repo/fedora-${VERSION_ID}/lukenukem-asus-linux-fedora-${VERSION_ID}.repo" -o /etc/yum.repos.d/asus-linux.repo
 grep -q '^gpgcheck=1' /etc/yum.repos.d/asus-linux.repo
 dnf5 -y install --setopt=install_weak_deps=False asusctl-6.3.8 gnome-initial-setup   # only the version that was tested
+dnf5 -y install --setopt=install_weak_deps=False playerctl   # sees what's playing, and pauses it
 rm -f /etc/yum.repos.d/asus-linux.repo
 
 say "Web browser (Fedora's own Firefox)"
