@@ -15,7 +15,7 @@ window.jarvisHomes = ({ os, open, back, pictures, note }) => {
   const BUILD = {
     aurora() { const strip = mk('div', 'strip'); parts.cards = tiles.map((x) => card(x, 'acard')); parts.cards.forEach((c, i) => { c.onpointermove = () => { if (at !== i) { at = i; paint(); } }; }); strip.append(...parts.cards); const hero = mk('div', 'hero'), go = mk('button', 'pill main', 'Open'); go.type = 'button'; go.onclick = () => open(now().id); parts.big = mk('div', 'big'); const r = mk('div', 'row'); r.append(go, parts.need); hero.append(parts.name, parts.about, r); stage.append(strip, parts.big, hero); },
     fireside() { const view = mk('div', 'shelf'), strip = mk('div', 'strip'); parts.cards = tiles.map((x) => card(x, 'fcard')); strip.append(...parts.cards); view.append(strip); parts.strip = strip; let w = 0; view.onwheel = (e) => { w += e.deltaY + e.deltaX; if (Math.abs(w) > 60) { move(Math.sign(w), 0); w = 0; } }; const hero = mk('div', 'hero'); hero.append(parts.name, parts.about, parts.need); stage.append(view, hero); },
-    picture() { const strip = mk('div', 'strip'), hero = mk('div', 'hero'); parts.cards = tiles.map((x) => card(x, 'pcard')); parts.cards.forEach((c, i) => { c.onpointermove = () => { if (at !== i) { at = i; paint(); } }; }); strip.append(...parts.cards); hero.append(parts.name, parts.about, parts.need); stage.append(hero, strip); photo(); },
+    picture() { const strip = mk('div', 'strip'), hero = mk('div', 'hero'); parts.cards = tiles.map((x) => card(x, 'mcard')); parts.cards.forEach((c, i) => { c.onpointermove = () => { if (at !== i) { at = i; paint(); } }; }); strip.append(...parts.cards); hero.append(parts.name, parts.about, parts.need); stage.append(hero, strip); photo(); },
     orwell() { const row = mk('div', 'cross'), list = mk('div', 'list'); parts.cards = SHELVES.map(([n], i) => { const b = mk('button', 'ocat'); b.type = 'button'; b.tabIndex = -1; b.append(icon(of(SHELF[n])), mk('span', 'nm', n)); b.onclick = () => { shelf = i; paint(); }; return b; }); row.append(...parts.cards); parts.row = row; parts.list = list; stage.append(row, list); },
   };
   function paint() {
@@ -66,5 +66,6 @@ window.jarvisHomes = ({ os, open, back, pictures, note }) => {
   };
   addEventListener('gamepadconnected', () => { if (!clock) clock = setInterval(pad, 33); });
   show(home, true);
-  return { draw: paint, show, mine, get home() { return home; } };
+  const go = (id) => { const l = HOMES.filter(([h]) => h !== 'picture' || mark), i = l.findIndex(([h]) => h === home), x = id === 'next' ? l[(i + 1) % l.length] : l.find(([h]) => h === id); if (!x) return ''; show(x[0]); return x[1]; };
+  return { draw: paint, show, turn: go, mine, get home() { return home; } };
 };

@@ -73,10 +73,12 @@ async function moved(host, now = Date.now()) {
   const [at] = await M.find({ near: same }); if (!at || at === host) return;
   const f = linkFile(), d = M.load(f); if (d.host !== host) return; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f);
 }
+/** A PlayStation controller's own battery, plugged in or over Bluetooth. */
+function pad(root = '/sys/class/power_supply') { let l = []; try { l = fs.readdirSync(root).filter((n) => /^ps-controller-battery-/.test(n)); } catch {} for (const n of l) { const p = Number(read(path.join(root, n, 'capacity')).trim()), s = read(path.join(root, n, 'status')).trim(); if (Number.isFinite(p) && p >= 0 && p <= 100 && s) return { percent: p, charging: s === 'Charging' || s === 'Full' }; } return null; }
 /** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting. */
 async function saver(now = require('./game').current()) { return /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'; }
 async function status() {
   const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host);
-  return { battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
+  return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
-module.exports = { saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };

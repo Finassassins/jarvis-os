@@ -19,3 +19,6 @@ test('every app is on every home screen, once', () => {
   const about = [...js.match(/const ABOUT = \{(.*)\};/)[1].matchAll(/(?:'([^']+)'|(\b\w+)): \['/g)].map((m) => m[1] || m[2]), shelves = js.match(/const SHELVES = (\[.*?\]\]\])/)[1], on = [...shelves.matchAll(/\['[^']+', \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/[\w]+/g));
   A.ok(tiles.length >= 17); A.deepEqual([...about].sort(), [...tiles].sort()); A.deepEqual([...on].sort(), [...tiles].sort());
 });
+test('no two parts of the home screen share a style name by accident', () => {
+  const seen = {}, css = fs.readFileSync(path.join(__dirname, '../home.css'), 'utf8'); for (const m of css.matchAll(/(?:^|\})\.([a-z][\w-]*)\{/gm)) { A.ok(!seen[m[1]], `.${m[1]} is set up twice`); seen[m[1]] = 1; }
+});
