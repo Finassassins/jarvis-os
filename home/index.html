@@ -2,7 +2,7 @@
 <html lang="en-GB"><head><meta charset="utf-8"><title>Jarvis</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: jarvis-picture:; worker-src 'self'">
 <link rel="stylesheet" href="home.css"></head><body>
-<canvas id="scene-still" aria-hidden="true" hidden></canvas><canvas id="scene-live" aria-hidden="true" hidden></canvas>
+<img id="photo" alt="" hidden><canvas id="scene-still" aria-hidden="true" hidden></canvas><canvas id="scene-live" aria-hidden="true" hidden></canvas>
 <svg id="scene" aria-hidden="true" width="1440" height="810" viewBox="0 0 1440 810">
 <path fill="#122B40" d="M-900 690V505H0v185zM1440 520h900v170h-900z"/>
 <g fill="#9DB8C9"><circle cx="720" cy="120" r="1.5"/><circle cx="802" cy="210" r="1"/><circle cx="884" cy="96" r="2"/><circle cx="946" cy="262" r="1.5"/><circle cx="1010" cy="150" r="1"/><circle cx="768" cy="320" r="1.5"/><circle cx="1396" cy="190" r="2"/><circle cx="1400" cy="400" r="1"/><circle cx="1070" cy="104" r="1.5"/><circle cx="900" cy="370" r="1"/><circle cx="1330" cy="110" r="1"/></g>
@@ -37,7 +37,7 @@
 <g class="win" id="w-five"><path class="glass" d="M812 590h50v44h-50z"/><path class="bars" d="M837 590v44"/><text x="837" y="664"></text></g>
 <g class="win" id="w-backup"><path class="glass" d="M1156 604h38v40h-38zM1204 604h38v40h-38z"/><path class="bars" d="M1175 604v40M1223 604v40M1156 624h38M1204 624h38"/><text x="1199" y="672"></text></g>
 </svg>
-<header><div class="brand">JARVIS OS</div><div class="chips"><div class="chip" id="c-kbd" hidden><i></i><span></span></div><div class="chip" id="c-bat" hidden><i></i><span></span></div><div id="clock"></div><button class="pill" id="c-check"><i></i><span>Check-up</span></button><button class="pill" id="voice" aria-pressed="false">Voice: off</button><button class="pill" id="home-pick">Home screens</button><button class="pill" id="windows">Windows</button><button class="pill" id="lock">Lock</button><button class="pill" id="off">Turn off</button></div></header>
+<header><div class="brand">JARVIS OS</div><div class="chips"><div class="chip" id="c-kbd" hidden><i></i><span></span></div><div class="chip" id="c-bat" hidden><i></i><span></span></div><button class="chip" id="c-next" hidden><i></i><span></span></button><button id="clock" aria-label="Timers and reminders"></button><button class="pill" id="c-check"><i></i><span>Check-up</span></button><button class="pill" id="voice" aria-pressed="false">Voice: off</button><button class="pill" id="home-pick">Home screens</button><button class="pill" id="windows">Windows</button><button class="pill" id="lock">Lock</button><button class="pill" id="off">Turn off</button></div></header>
 <main>
 <section id="left">
 <h1 id="hello">Evening.</h1>
@@ -71,7 +71,8 @@
 <button class="tile" data-t="game" data-need=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l9-11h-6z"/></svg><span class="lbl">Game mode</span><span class="need"></span></button>
 </nav>
 <ul id="lights" class="hide" aria-label="What’s working"></ul>
-<dialog id="viewer" aria-label="Picture"><img id="viewer-img" alt=""><div id="viewer-bar"><b id="viewer-t" role="status"></b><button class="pill" id="viewer-l" aria-label="The one before">‹</button><button class="pill" id="viewer-r" aria-label="The next one">›</button><button class="pill" id="viewer-go">Slideshow</button><button class="pill" id="viewer-send">Send to the Mac</button><button class="pill main" id="viewer-x">Close</button></div></dialog>
+<div id="ring" role="alertdialog" aria-labelledby="ring-t" hidden><i></i><div><b id="ring-t"></b><small id="ring-p"></small></div><button class="pill main" id="ring-ok">OK</button></div>
+<dialog id="viewer" aria-label="Picture"><img id="viewer-img" alt=""><div id="viewer-bar"><b id="viewer-t" role="status"></b><button class="pill" id="viewer-l" aria-label="The one before">‹</button><button class="pill" id="viewer-r" aria-label="The next one">›</button><button class="pill" id="viewer-go">Slideshow</button><button class="pill" id="viewer-use">Use as my home screen</button><button class="pill" id="viewer-send">Send to the Mac</button><button class="pill main" id="viewer-x">Close</button></div></dialog>
 <dialog id="homes" aria-labelledby="homes-t"><h2 id="homes-t">Home screens</h2><p>Pick one. You can change it any time. On a controller, L1 and R1 switch between them.</p><div id="homes-list"></div><div class="row"><button class="pill" id="homes-no">Close</button></div></dialog>
 <dialog id="sure"><h2 id="sure-t"></h2><p id="sure-p"></p><div class="row"><button class="pill" id="sure-no">Cancel</button><button class="pill main" id="sure-yes"></button></div></dialog>
 <dialog id="linkbox" aria-labelledby="link-t"><h2 id="link-t"></h2><p id="link-p" role="status"></p><div id="link-code" hidden></div><div class="row"><button class="pill" id="link-no">Cancel</button><button class="pill main" id="link-yes" hidden></button></div></dialog>

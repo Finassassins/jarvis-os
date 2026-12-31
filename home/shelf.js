@@ -71,6 +71,13 @@ class Shelf {
     const each = await Promise.all(BOOKS.filter((b) => this.fileOf(b, l)).map(async (b) => { const n = this.fileOf(b, l).slice(0, -4); try { if (b.id.startsWith('zimgit-')) return handbooks(b, n, await this.page(`/content/${n}/database.js`), w); const x = await this.page(`/search?format=xml&pageLength=6&books.name=${encodeURIComponent(n)}&pattern=${encodeURIComponent(w)}`); return x.split('<item>').slice(1).map((i) => { const g = (t) => (i.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`)) || [])[1] || ''; return { book: b.title, title: plain(plain(g('title'))).slice(0, 160), text: plain(plain(g('description'))).slice(0, 260), at: g('link').replace(/&amp;/g, '&') }; }).filter((r) => r.title && r.at.startsWith(`/content/${n}/`) && !/\/(tagged|users)\//.test(r.at)); } catch { return []; } }));
     for (let i = 0; i < 6; i++) for (const e of each) if (e[i]) out.push(e[i]); return out.sort((a, b) => !!a.part - !!b.part).slice(0, 30);   // titles with only some of his words go last
   }
+  /** For Vision: the few best pages about something, cut down to the part that matters. Handbooks are only named, since they're pictures of pages. */
+  async read(words, room = 2600) {
+    const all = await this.search(words), pdf = (r) => /\.pdf$/i.test(r.at), l = [...all.filter((r) => pdf(r)).slice(0, 1), ...all.filter((r) => !r.part && !pdf(r)).slice(0, 5)], out = [], want = String(words).toLowerCase().split(/\W+/).filter((x) => x.length > 3); let left = room;
+    for (const r of l) { if (out.length > 3 || left < 300) break; if (pdf(r)) { out.push(`“${r.book}” has a handbook that may cover this, called “${r.title}”. He can open it in Library.`); continue; }
+      try { let t = plain((await this.page(r.at.replace(/ /g, '%20'))).replace(/<(script|style|nav|header|footer)[\s\S]*?<\/\1>/gi, ' ').replace(/^[\s\S]*?<body[^>]*>/i, '')); const at = Math.max(0, ...want.map((w) => t.toLowerCase().indexOf(w, r.title.length + 20)).filter((n) => n > 0).sort((a, b) => a - b).slice(0, 1)); t = t.slice(Math.max(0, at - 200), Math.max(0, at - 200) + Math.min(1200, left)); left -= t.length; out.push(`From “${r.book}”, the page “${r.title}”:\n${t}`); } catch {} }
+    return out.join('\n\n');
+  }
   async where(id, at) {   // the address of a book, or of one page the search gave
     const b = this.book(id), f = b && this.fileOf(b); await this.start(); const p = typeof at === 'string' && /^\/content\/[\w.-]+\/[^\u0000-\u0020"'<>\\]*$/.test(at) && !at.includes('..') ? at : f ? `/content/${f.slice(0, -4)}/` : ''; if (!p) throw new Error('That book isn’t here any more.'); return `${this.at}/viewer#${p.slice(9)}`;
   }

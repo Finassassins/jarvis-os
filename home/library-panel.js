@@ -22,14 +22,15 @@ window.jarvisLibrary = ({ os, body, sub, mk, btn, row, card, bar, size, note, fa
   os.onShelf((m) => { v = m.v; if (m.why) note(m.why); if (here()) draw(); });
   return async () => { found = null; sure = ''; box.value = ''; sub.textContent = ''; body.replaceChildren(); v = await os.shelf(); if (here()) draw(); };
 };
-window.jarvisPictures = ({ os, body, sub, mk, btn, row, card, note, fail, here, state }) => {
+window.jarvisPictures = ({ os, useHome, body, sub, mk, btn, row, card, note, fail, here, state }) => {
   const big = document.getElementById('viewer'), img = document.getElementById('viewer-img'), cap = document.getElementById('viewer-t'), go = document.getElementById('viewer-go'), send = document.getElementById('viewer-send'); let all = [], group = 'All', seen = [], at = 0, show = 0, squad = null;
   const src = (p) => p.src || `jarvis-picture://p/${p.id}`, stop = () => { clearInterval(show); show = 0; go.textContent = 'Slideshow'; };
-  const turn = (n) => { if (!seen.length) return; at = (n + seen.length) % seen.length; const p = seen[at]; img.src = src(p); img.alt = p.name; cap.textContent = `${p.name}  (${at + 1} of ${seen.length})`; send.hidden = !p.id || !(state() && state().mac); };
+  const turn = (n) => { if (!seen.length) return; at = (n + seen.length) % seen.length; const p = seen[at]; img.src = src(p); img.alt = p.name; cap.textContent = `${p.name}  (${at + 1} of ${seen.length})`; use.hidden = !p.id; send.hidden = !p.id || !(state() && state().mac); };
   const open = (i) => { turn(i); if (!big.open) big.showModal(); };
   document.getElementById('viewer-x').onclick = () => big.close(); big.addEventListener('close', () => { stop(); img.removeAttribute('src'); }); document.getElementById('viewer-l').onclick = () => { stop(); turn(at - 1); }; document.getElementById('viewer-r').onclick = () => { stop(); turn(at + 1); };
   big.addEventListener('keydown', (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); stop(); turn(at + d); } }); big.addEventListener('click', (e) => { if (e.target === big) big.close(); });
   go.onclick = () => { if (show) return stop(); go.textContent = 'Stop'; show = setInterval(() => turn(at + 1), 5000); };
+  const use = document.getElementById('viewer-use'); use.onclick = async () => { try { await useHome(seen[at].id); big.close(); } catch (e) { cap.textContent = String(e.message).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''); } };
   send.onclick = async () => { const p = seen[at]; send.disabled = true; try { await os.pictureSend(p.id); note('Sent to the Mac.'); cap.textContent = `${p.name} is on the Mac, in “From Laptop”.`; } catch (e) { cap.textContent = String(e.message).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''); } send.disabled = false; };
   const draw = () => {
     const mac = !!(state() && state().mac), names = ['All', ...['Pictures', 'Screenshots', 'From the Mac'].filter((g) => all.some((p) => p.group === g)), ...(mac ? ['The Rooftop'] : [])]; if (!names.includes(group)) group = 'All'; seen = group === 'The Rooftop' ? squad || [] : group === 'All' ? all : all.filter((p) => p.group === group);

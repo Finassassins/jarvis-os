@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('os', {
   roof: () => ipcRenderer.invoke('roof'), roofPic: (f) => ipcRenderer.invoke('roof-pic', String(f)), roofSay: (t) => ipcRenderer.invoke('roof-say', String(t)), roofReact: (id, e) => ipcRenderer.invoke('roof-react', String(id), String(e)), roofRead: (id) => ipcRenderer.invoke('roof-read', String(id)), onRoof: (f) => ipcRenderer.on('roof', (e, n) => f(n)),
   pictures: () => ipcRenderer.invoke('pictures'), pictureSend: (id) => ipcRenderer.invoke('picture-send', Number(id)),
   shelf: () => ipcRenderer.invoke('shelf'), shelfGet: (l) => ipcRenderer.invoke('shelf-get', [...l].map(String)), shelfDrop: (id) => ipcRenderer.invoke('shelf-drop', String(id)), shelfFind: (t) => ipcRenderer.invoke('shelf-find', String(t)), shelfOpen: (id, at) => ipcRenderer.invoke('shelf-open', String(id), at === undefined ? undefined : String(at)), onShelf: (f) => ipcRenderer.on('shelf', (e, m) => f(m)),
+  reminders: () => ipcRenderer.invoke('reminders'), reminder: (t) => ipcRenderer.invoke('reminder', String(t)), reminderDrop: (id) => ipcRenderer.invoke('reminder-drop', Number(id)), onReminders: (f) => ipcRenderer.on('reminders', (e, l) => f(l)),
+  homePicture: (id) => ipcRenderer.invoke('home-picture', id === undefined ? undefined : Number(id)),
   glow: (id) => ipcRenderer.invoke('glow', String(id)), game: (on) => ipcRenderer.invoke('game', on === true), intro: () => ipcRenderer.invoke('intro'),
   say: (id, t) => ipcRenderer.invoke('say', id, t), stop: () => ipcRenderer.send('stop'), fresh: (id) => ipcRenderer.send('fresh', id), onChat: (f) => ipcRenderer.on('chat', (e, m) => f(m)),
 });
