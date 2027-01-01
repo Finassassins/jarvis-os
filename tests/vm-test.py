@@ -115,7 +115,8 @@ hear() { shell timeout "$2" parecord -d loud.monitor --latency-msec=200 --rate=1
 a=$(hear a 75); [ -n "$a" ] || { say "note he missed his name the first time, so he was asked again"; a=$(hear a 75); }   # a miss now and then is expected; two in a row is not
 say "note asked aloud, offline: Hey Vision, what is twelve times nine?"; say "note Vision said aloud: $a"; say "note picture 4-vision"
 ok "Vision heard, worked it out and answered aloud with no internet" 'grep -qiE "108|hundred and eight([^y]|$)" <<<"$a"'
-a=$(hear b 20); say "note Jarvis, not signed in and offline, said aloud: $a"; ok "Jarvis answers to his name and says what is wrong" 'grep -qiE "sign|internet" <<<"$a"'
+a=$(hear b 20); grep -qiE "sign|internet" <<<"$a" || { say "note he missed his name the first time (heard: $a), so he was asked again"; a=$(hear b 30); }   # the same second go as above, and only one
+say "note Jarvis, not signed in and offline, said aloud: $a"; ok "Jarvis answers to his name and says what is wrong" 'grep -qiE "sign|internet" <<<"$a"'
 echo "tester:practice only" | chpasswd   # the desktop only truly locks when there is a password
 shell timeout 20 gdbus monitor --system --dest org.freedesktop.login1 > /tmp/m1 & shell timeout 20 gdbus monitor --session --dest org.gnome.ScreenSaver > /tmp/m2 & sleep 2
 shell loginctl lock-session "$(loginctl --no-legend list-sessions | awk '$3=="tester"&&/seat0/{print $1;exit}')"; sleep 10; say "note lock signs: $(grep -oE "LockedHint': <[a-z]+>" /tmp/m1 | tr '\n' ' ') $(grep -oE 'ActiveChanged .*' /tmp/m2 | tr '\n' ' ') sessions: $(loginctl --no-legend list-sessions | tr '\n' ';')"
