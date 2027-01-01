@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('os', {
   reminders: () => ipcRenderer.invoke('reminders'), reminder: (t) => ipcRenderer.invoke('reminder', String(t)), reminderDrop: (id) => ipcRenderer.invoke('reminder-drop', Number(id)), onReminders: (f) => ipcRenderer.on('reminders', (e, l) => f(l)),
   homePicture: (id) => ipcRenderer.invoke('home-picture', id === undefined ? undefined : Number(id)),
   ownPlay: (id, seat) => ipcRenderer.invoke('own-play', String(id), seat === 1 ? 1 : 0), chairs: () => ipcRenderer.invoke('chairs'), chairName: (n) => ipcRenderer.invoke('chair-name', String(n)), chairNote: (who, kind, id, at, len) => ipcRenderer.invoke('chair-note', Number(who), String(kind), String(id), Number(at) || 0, Number(len) || 0), onOwnOver: (f) => ipcRenderer.on('own-over', () => f()),
+  filmWrite: (x) => ipcRenderer.invoke('film-write', { cast: [...(x.cast || [])].map(String), what: String(x.what || ''), before: x.before || null }), filmStop: () => ipcRenderer.send('film-stop'), filmSave: (n, b) => ipcRenderer.invoke('film-save', String(n), b), filmSend: (id) => ipcRenderer.invoke('film-send', String(id)),
   films: () => ipcRenderer.invoke('films'), watch: (id) => ipcRenderer.invoke('watch', String(id)),
   games: () => ipcRenderer.invoke('games'), gamePlay: (id) => ipcRenderer.invoke('game-play', String(id)),
   command: (t) => ipcRenderer.invoke('command', String(t)),

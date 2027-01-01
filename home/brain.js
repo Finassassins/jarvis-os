@@ -36,6 +36,16 @@ class Brain {
     p.on('close', () => { if (this.proc !== p) return; this.proc = null; if (r.session) this.sessions[id] = r.session; if (!r.ended) this.on(p.stopped ? { t: 'done' } : oops(err)); });
     p.stdin.on('error', () => {}); p.stdin.end(text); return true;
   }
+  /** One question on its own, with no chat, no tools and no notes: used for writing a film. Gives back the words, or fails in plain ones. */
+  once(system, text, { model = 'claude-opus-5-6', effort = 'medium', most = 150000 } = {}) {
+    const bin = this.claude(); if (!bin) return Promise.reject(new Error('Claude is not set up on this laptop yet.')); if (this.single) return Promise.reject(new Error('One at a time. The last one’s still being written.')); fs.mkdirSync(this.cwd, { recursive: true });
+    return new Promise((ok, no) => {
+      let out = '', err = '', done = false; const r = new Reader((m) => { if (m.t === 'words') out += m.text; else if (m.t === 'error') end(new Error(m.text)); else if (m.t === 'done') end(); }), p = this.single = spawn(bin, ['-p', '--model', model, '--effort', effort, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--system-prompt', system], { cwd: this.cwd, env: clean(process.env), stdio: ['pipe', 'pipe', 'pipe'] });
+      const end = (e) => { if (done) return; done = true; clearTimeout(late); this.single = null; p.kill('SIGTERM'); if (e) no(e); else ok(out); }, late = setTimeout(() => end(new Error('That took too long. Try again.')), most);
+      p.stdout.setEncoding('utf8'); p.stdout.on('data', (d) => r.push(d)); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); }); p.on('error', () => end(new Error('Claude would not start.'))); p.on('close', () => end(p.stopped ? new Error('') : r.ended ? null : new Error(friendly(err)))); p.stdin.on('error', () => {}); p.stdin.end(String(text).slice(0, 12000));
+    });
+  }
+  stopOnce() { if (this.single) { this.single.stopped = true; this.single.kill('SIGTERM'); } }
   stop() { if (this.proc) { this.proc.stopped = true; this.proc.kill('SIGTERM'); } }
   fresh(id) { delete this.sessions[id]; delete this.before[id]; }
 }

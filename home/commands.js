@@ -12,6 +12,7 @@ function understand(said) {
   if (/^(?:turn |put |switch )?game mode(?: on)?$|^(?:turn|put|switch) on game mode$|^(?:im|i am) (?:going to|gonna) (?:play|game)$/.test(t)) return { game: true }; if (/^(?:turn |switch )?game mode off$|^(?:turn|switch) off game mode$|^(?:stop|end|leave) game mode$/.test(t)) return { game: false };
   if ((m = /^(?:open|show me|show|go to|bring up|start|launch|get|take me to)(?: up)? (?!me )(.+?)$/.exec(t))) { const a = which(APPS, m[1]); if (a) return { open: a }; }
   if (/^(?:close|close (?:it|that|this)|go back|go home|home|back|close (?:the )?(?:page|window))$/.test(t)) return { close: true };
+  if (/^(?:make|create|lets make) (?:me |us )?(?:a|another|our own) (?:film|cartoon|movie)$|^(?:open )?(?:the )?film maker$/.test(t)) return { film: true };
   if (/^(?:good ?night|night(?: ?,? ?night)?|im (?:off|going) to bed|(?:its )?bed ?time|time for bed)(?:[, ]+(?:jarvis|vision|friday|karen|edith|all|everyone|everybody))?$/.test(t)) return { night: true };
   if (/^lock(?: (?:the |my )?(?:laptop|screen|computer)| it| up)?$/.test(t)) return { lock: true }; if (/^(?:put (?:the |my )?(?:laptop|computer) to sleep|sleep (?:the )?laptop)$/.test(t)) return { sleep: true }; if (/^(?:turn off|shut down|switch off|power off) (?:the |my )?(?:laptop|computer)$|^(?:turn|shut|switch|power) (?:the |my )?(?:laptop|computer) (?:off|down)$|^(?:shut ?down|power off)$/.test(t)) return { off: true };
   if (/^(?:install|do|get)(?: the)? updates?$|^update (?:the laptop|yourself|jarvis os)$/.test(t)) return { update: true };
