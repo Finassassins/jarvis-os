@@ -25,7 +25,7 @@ window.jarvisSky = ({ calm }) => {
     else for (const b of bits) { b.x += 5 * b.z * dt; if (b.x > W + 260) b.x = -260; const y = 250 + b.s * 42, q = g.createRadialGradient(b.x, y, 0, b.x, y, 260); q.addColorStop(0, 'rgba(178,198,212,.15)'); q.addColorStop(1, 'rgba(178,198,212,0)'); g.fillStyle = q; g.save(); g.translate(0, y * 0.72); g.scale(1, 0.28); g.fillRect(b.x - 260, y - 260, 520, 520); g.restore(); }
   };
   const step = () => { const t = performance.now(), dt = Math.min(0.15, (t - last) / 1000); last = t; paint(dt); };
-  const move = () => { const go = bits.length && !still && !calm() && !document.hidden; if (go && !clock) { last = performance.now(); clock = setInterval(step, 66); } else if (!go && clock) { clearInterval(clock); clock = 0; } if (!go) { if (still || calm()) g.clearRect(0, 0, W, H); } };
+  const move = () => { air.hidden = !bits.length || still || calm(); back.hidden = !document.body.dataset.sky; const go = bits.length && !still && !calm() && !document.hidden; if (go && !clock) { last = performance.now(); clock = setInterval(step, 66); } else if (!go && clock) { clearInterval(clock); clock = 0; } if (!go) { if (still || calm()) g.clearRect(0, 0, W, H); } };
   const draw = (now = Date.now()) => {
     const s = on ? read(w, now) : null, root = document.documentElement; document.body.dataset.sky = s ? s.kind : ''; orb.style.display = s && s.kind !== 'fog' ? '' : 'none'; snow.style.display = s && s.kind === 'snow' ? '' : 'none';
     if (!s) { back.style.background = ''; root.style.removeProperty('--skysoft'); stars.style.opacity = ''; for (const h of hills) h.setAttribute('fill', h.dataset.was); kind = ''; bits = []; g.clearRect(0, 0, W, H); move(); return s; }
@@ -34,6 +34,6 @@ window.jarvisSky = ({ calm }) => {
     orb.setAttribute('transform', `translate(${(740 + 300 * s.p).toFixed(0)} ${(300 - 165 * Math.sin(Math.PI * s.p)).toFixed(0)})${s.day ? '' : ' rotate(-18)'}`); orb.style.opacity = { clear: 1, part: 0.95, cloud: 0.28, rain: 0.16, snow: 0.24 }[s.kind] || 0; lit.setAttribute('d', s.day ? 'M0 -21A21 21 0 1 1 -0.01 -21Z' : moonPath(s.moon, 21)); lit.setAttribute('fill', s.day ? mix('#FFE08A', '#FFB070', s.warm) : '#EFEBD8'); for (const q of glow.children) q.setAttribute('stop-color', s.day ? '#FFD98A' : '#CFE2F2'); dim.style.display = s.day ? 'none' : '';
     const k = ['rain', 'snow', 'fog'].includes(s.kind) ? s.kind : ''; if (k !== kind) { kind = k; make(); } move(); return s;
   };
-  document.addEventListener('visibilitychange', move); setInterval(() => draw(), 60000);
+  move(); document.addEventListener('visibilitychange', move); setInterval(() => draw(), 60000);
   return { set(x) { const k = JSON.stringify(x && [x.hours && x.hours[0], x.days && x.days[0]]); if (x) w = x; if (k !== said) { said = k; draw(); } }, still(x) { if (x !== still) { still = x; move(); } }, get on() { return on; }, turn(x) { on = x; try { localStorage.setItem('sky', x ? 'yes' : 'no'); } catch {} draw(); }, draw, read, moonAge, moonPath, get busy() { return !!clock; } };
 };
