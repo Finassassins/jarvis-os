@@ -57,6 +57,7 @@ app.whenReady().then(() => {
   };
   ipcMain.handle('own-play', (e, id) => (mine(e) ? playOwn(String(id)) : false));
   ipcMain.handle('pictures', (e) => (mine(e) ? album.list() : { items: [], more: 0 })); ipcMain.handle('picture-send', async (e, id) => { if (!mine(e)) return null; const f = album.file(id); if (!f) throw new Error('That picture isn’t there any more.'); return (await files([f]))[0]; });
+  ipcMain.handle('picture-bytes', (e, id) => { const f = mine(e) && album.file(id); if (!f) throw new Error('That picture isn’t there any more.'); if (fs.statSync(f).size > 80e6) throw new Error('That picture is too big to draw on.'); return { bytes: fs.readFileSync(f), kind: require('./album').KIND[path.extname(f).toLowerCase()] }; }); ipcMain.handle('scribble-save', (e, name, b) => (mine(e) ? album.keep(name, b) : null));
   ipcMain.handle('home-picture', (e, id) => (mine(e) ? (id === undefined ? album.chosen() : album.choose(id)) : 0));
   // The pocket library. Its books open in a window of their own, which can reach the books and nothing else: no internet, no files, no microphone.
   let shelfWin = null; const shelf = new Shelf({ on: (v, why) => tell('shelf', { v, why }) }); shelf.busy = () => !!shelfWin && !shelfWin.isDestroyed();

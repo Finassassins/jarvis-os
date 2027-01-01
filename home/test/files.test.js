@@ -164,3 +164,8 @@ test('his own games: found, kept apart, and nothing else on the laptop handed ou
   for (const u of [`jarvis-game://${id}/../secret.html`, `jarvis-game://${id}/etc/passwd`, 'jarvis-game://' + 'a'.repeat(24) + '/', 'x']) A.equal(o.answer(u).status, 404); A.equal(o.picture(`jarvis-picture://o/${id}`), ''); o.keep(id, Buffer.from('png')); o.keep('../x', Buffer.from('png')); A.ok(o.picture(`jarvis-picture://o/${id}?12`).endsWith(`${id}.png`)); A.equal(o.picture('jarvis-picture://o/../secret'), ''); o.played(id); A.equal(o.list()[0].id, id);
   A.ok(!B.SKIP.some((x) => '.local/share/jarvis-os/own-games'.startsWith(x)));
 });
+test('a scribble is always a new picture, in Scribbles, and only ever a picture', () => {
+  const { Album } = require('../album'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'scrib-')), a = new Album({ home }), png = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(80)]); fs.mkdirSync(home + '/Pictures'); fs.writeFileSync(home + '/Pictures/Roof.jpg', 'x');
+  A.equal(a.keep('Roof.jpg', png).name, 'Roof scribble.png'); const two = a.keep('Roof scribble.png', new Uint8Array(png)); A.equal(two.name, 'Roof scribble 2.png'); A.equal(a.file(two.id), home + '/Pictures/Scribbles/Roof scribble 2.png'); A.equal(a.keep('../../.config/x', png).name, 'x scribble.png'); A.equal(a.keep('///', png).name, 'Drawing scribble.png');
+  for (const b of [Buffer.from('<svg>'.repeat(40)), null, png.subarray(0, 20)]) A.throws(() => a.keep('x', b)); A.deepEqual(fs.readdirSync(home + '/Pictures').sort(), ['Roof.jpg', 'Scribbles']); A.equal(fs.readFileSync(home + '/Pictures/Roof.jpg', 'utf8'), 'x'); A.equal(a.list().items.filter((x) => x.group === 'Scribbles').length, 4);
+});
