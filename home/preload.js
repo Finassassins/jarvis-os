@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('os', {
   shelf: () => ipcRenderer.invoke('shelf'), shelfGet: (l) => ipcRenderer.invoke('shelf-get', [...l].map(String)), shelfDrop: (id) => ipcRenderer.invoke('shelf-drop', String(id)), shelfFind: (t) => ipcRenderer.invoke('shelf-find', String(t)), shelfOpen: (id, at) => ipcRenderer.invoke('shelf-open', String(id), at === undefined ? undefined : String(at)), onShelf: (f) => ipcRenderer.on('shelf', (e, m) => f(m)),
   reminders: () => ipcRenderer.invoke('reminders'), reminder: (t) => ipcRenderer.invoke('reminder', String(t)), reminderDrop: (id) => ipcRenderer.invoke('reminder-drop', Number(id)), onReminders: (f) => ipcRenderer.on('reminders', (e, l) => f(l)),
   homePicture: (id) => ipcRenderer.invoke('home-picture', id === undefined ? undefined : Number(id)),
-  ownPlay: (id) => ipcRenderer.invoke('own-play', String(id)), onOwnOver: (f) => ipcRenderer.on('own-over', () => f()),
+  ownPlay: (id, seat) => ipcRenderer.invoke('own-play', String(id), seat === 1 ? 1 : 0), chairs: () => ipcRenderer.invoke('chairs'), chairName: (n) => ipcRenderer.invoke('chair-name', String(n)), chairNote: (who, kind, id, at, len) => ipcRenderer.invoke('chair-note', Number(who), String(kind), String(id), Number(at) || 0, Number(len) || 0), onOwnOver: (f) => ipcRenderer.on('own-over', () => f()),
   films: () => ipcRenderer.invoke('films'), watch: (id) => ipcRenderer.invoke('watch', String(id)),
   games: () => ipcRenderer.invoke('games'), gamePlay: (id) => ipcRenderer.invoke('game-play', String(id)),
   command: (t) => ipcRenderer.invoke('command', String(t)),

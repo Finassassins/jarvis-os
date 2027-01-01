@@ -176,3 +176,13 @@ test('films for the sofa: only films in his own folders, a piece at a time', asy
   const r = f.answer(u + '#t=8', 'bytes=100-199'); A.equal(r.status, 206); A.equal(r.headers.get('content-range'), 'bytes 100-199/5000'); A.deepEqual(Buffer.from(await r.arrayBuffer()), big.subarray(100, 200)); A.equal(f.answer(u, 'bytes=-10').headers.get('content-length'), '10'); A.equal(f.answer(u, 'bytes=9000-').status, 416); for (const x of ['jarvis-picture://f/' + 'a'.repeat(24), 'jarvis-picture://f/../secret.mp4']) A.equal(f.answer(x).status, 404);
   for (const x of ['constructor', 'https://x', '']) A.equal(await S.watch(x), false);
 });
+
+test('two chairs: each has their own list and place in a film, and bad notes are ignored', () => {
+  const { Chairs } = require('../chairs'), home = fs.mkdtempSync(path.join(os.tmpdir(), 'chairs-')), c = new Chairs({ home }), f = 'a'.repeat(24), g = 'b'.repeat(24); A.deepEqual(c.view(), { name: '', seats: [{ films: {}, games: {} }, { films: {}, games: {} }] });
+  c.call('  Sam <b>\u202e '); A.equal(c.view().name, 'Sam b'); c.note(1, 'film', f, 70, 150, 5); c.note(0, 'game', '620', 0, 0, 6); c.note(2, 'game', g, 0, 0, 7); A.deepEqual(c.view().seats, [{ films: {}, games: { [g]: 7, 620: 6 } }, { films: { [f]: { at: 70, len: 150, when: 5 } }, games: { [g]: 7 } }]);
+  c.note(1, 'film', f, 148, 150, 8); A.deepEqual(c.view().seats[1].films, {}); for (const b of [[3, 'film', f], [0, 'x', f], [0, 'film', '../etc'], [0, 'game', '__proto__']]) A.equal(c.note(...b, 1, 2), false); for (let i = 0; i < 230; i++) c.note(0, 'game', String(1000 + i), 0, 0, 100 + i); A.equal(Object.keys(c.view().seats[0].games).length, 200); A.ok(c.view().seats[0].games[1229]);
+  fs.writeFileSync(c.file, 'nonsense'); A.equal(c.view().name, ''); A.equal(fs.statSync(path.dirname(c.file)).isDirectory(), true);
+});
+test('good night is heard, and only when it is the whole sentence', () => {
+  const { understand } = require('../commands'); for (const t of ['Good night', 'goodnight Jarvis', 'Good night, everyone!', 'Jarvis, good night', 'night night', 'time for bed', "I'm off to bed"]) A.deepEqual(understand(t), { night: true }, t); for (const t of ['good night vienna is a song', 'what time is bed time', 'remind me to say good night']) A.equal(understand(t), null, t);
+});
