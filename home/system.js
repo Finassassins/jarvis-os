@@ -81,4 +81,5 @@ async function status() {
   const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host);
   return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
-module.exports = { start, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
+const TELLY = { iplayer: 'https://www.bbc.co.uk/iplayer', c4: 'https://www.channel4.com', prime: 'https://www.primevideo.com', youtube: 'https://www.youtube.com' }, watch = (id) => (Object.hasOwn(TELLY, id) ? start('firefox', ['--new-window', TELLY[id]]) : Promise.resolve(false));
+module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };

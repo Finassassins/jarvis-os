@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('os', {
   reminders: () => ipcRenderer.invoke('reminders'), reminder: (t) => ipcRenderer.invoke('reminder', String(t)), reminderDrop: (id) => ipcRenderer.invoke('reminder-drop', Number(id)), onReminders: (f) => ipcRenderer.on('reminders', (e, l) => f(l)),
   homePicture: (id) => ipcRenderer.invoke('home-picture', id === undefined ? undefined : Number(id)),
   ownPlay: (id) => ipcRenderer.invoke('own-play', String(id)), onOwnOver: (f) => ipcRenderer.on('own-over', () => f()),
+  films: () => ipcRenderer.invoke('films'), watch: (id) => ipcRenderer.invoke('watch', String(id)),
   games: () => ipcRenderer.invoke('games'), gamePlay: (id) => ipcRenderer.invoke('game-play', String(id)),
   command: (t) => ipcRenderer.invoke('command', String(t)),
   music: () => ipcRenderer.invoke('music'), musicPress: (w) => ipcRenderer.invoke('music-press', String(w)), musicHear: (t) => ipcRenderer.invoke('music-hear', String(t)), onMusic: (f) => ipcRenderer.on('music', (e, v) => f(v)),
