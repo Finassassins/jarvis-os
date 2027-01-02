@@ -55,6 +55,12 @@ mkdir -p /tmp/w; for k in ntfs3 ntfs ntfs-3g; do mount -t $k -o rw /dev/nvme0n1p
 ok "even the administrator, trying to open it for writing, can't change a file" 'mount -t ntfs3 -o ro /dev/nvme0n1p2 /tmp/w && [ "$(cat /tmp/w/People/letter.txt)" = mine ] && [ -s /tmp/w/People/photo.jpg ] && [ ! -e /tmp/w/new ]'; umount /tmp/w 2>/dev/null
 ok "Windows drive is hidden from the desktop" 'udevadm info /dev/nvme0n1p2 | grep -q UDISKS_IGNORE=1'
 ok "the drive Jarvis OS runs from is still writable" 'touch /var/.t && rm /var/.t'
+V=/sys/firmware/efi/efivars; GG=8be4df61-93ca-11d2-aa0d-00e098032b8c; vv() { od -An -tx1 -j4 "$V/$1-$GG" | tr -d ' \n'; }; order=$(vv BootOrder)
+say "note started from line $(vv BootCurrent) of the list $order"
+ok "told to start here again next time, and only next time" 'systemctl start jarvis-os-start-up@next.service && [ "$(vv BootNext)" = "$(vv BootCurrent)" ] && [ "$(vv BootOrder)" = "$order" ]'
+ok "start here every time, and back again" 'systemctl start jarvis-os-start-up@first.service && [ "$(vv BootOrder | cut -c1-4)" = "$(vv BootCurrent)" ] && systemctl start jarvis-os-start-up@undo.service && [ "$(vv BootOrder | fold -w4 | sort | tr -d "\n")" = "$(fold -w4 <<<"$order" | sort | tr -d "\n")" ]'
+ok "no Windows in the list: refused, and nothing changed" '! systemctl start jarvis-os-start-up@windows.service && [ "$(vv BootNext)" = "$(vv BootCurrent)" ]'; systemctl reset-failed 'jarvis-os-start-up@*'
+ok "and nobody else may write there" '! touch $V/x-$GG'; mount -o remount,rw $V; rm -f $V/BootNext-$GG; mount -o remount,ro $V   # put back, so the before and after can be compared
 ok "firmware settings are read-only" 'findmnt -no OPTIONS /sys/firmware/efi/efivars | grep -qw ro'
 ok "firewall is on and closed" 'firewall-cmd --state && [ "$(firewall-cmd --get-default-zone)" = jarvis ]'
 ok "log-in screen service" 'systemctl is-active gdm'

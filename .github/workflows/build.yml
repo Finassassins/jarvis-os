@@ -18,7 +18,7 @@ jobs:
       - name: Home screen tests
         run: cd home && npm test
       - name: The installer's questions, asked through a realistic Terminal
-        run: python3 tests/ask.test.py
+        run: python3 tests/ask.test.py && python3 tests/start-up.test.py
       - name: Script check
         run: shellcheck -S warning scripts/*.sh tests/*.sh build/build.sh files/usr/libexec/jarvis-os/*
       - name: Make room

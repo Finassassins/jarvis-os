@@ -1,0 +1,56 @@
+#!/usr/bin/python3 -I
+"""Which system the laptop starts. The only thing in Jarvis OS that may write the firmware's start-up choice, and it writes two things at most:
+  next     start this drive again, next time only (the firmware forgets it straight after)
+  windows  start Windows, next time only
+  first    from now on, this drive first whenever it's plugged in. Unplugged, Windows starts as it always did
+  undo     put the order back as it was
+Nothing is added, renamed or deleted, and neither drive is touched. The firmware settings are only writable while this runs."""
+import os, struct, subprocess, sys
+DIR = os.environ.get('JARVIS_EFIVARS', '/sys/firmware/efi/efivars'); KEEP = os.environ.get('JARVIS_START_KEEP', '/var/lib/jarvis-os/start-order'); G = '-8be4df61-93ca-11d2-aa0d-00e098032b8c'
+def read(name):
+    try: return open(f'{DIR}/{name}{G}', 'rb').read()[4:]
+    except OSError: return b''
+def nums(name): b = read(name); return list(struct.unpack(f'<{len(b) // 2}H', b[:len(b) // 2 * 2]))
+def entry(n):
+    """(switched on, name, everything else as text) for one line of the start-up list."""
+    b = read(f'Boot{n:04X}')
+    if len(b) < 8: return None
+    end = 6
+    while end + 1 < len(b) and b[end:end + 2] != b'\0\0': end += 2
+    return bool(b[0] & 1), b[6:end].decode('utf-16-le', 'replace'), b[end + 2:].decode('utf-16-le', 'ignore').lower() + b[end + 3:].decode('utf-16-le', 'ignore').lower()
+def write(name, numbers):
+    # One go, with the same marks the firmware uses: kept when off, and seen at start-up.
+    f = os.open(f'{DIR}/{name}{G}', os.O_WRONLY | os.O_CREAT, 0o644)
+    try: os.write(f, struct.pack('<I', 7) + struct.pack(f'<{len(numbers)}H', *numbers))
+    finally: os.close(f)
+def windows(n): e = entry(n); return bool(e) and ('\\efi\\microsoft\\' in e[2] or e[1].strip().lower() == 'windows boot manager')
+def main(what):
+    here = (nums('BootCurrent') or [None])[0]; order = nums('BootOrder')
+    if here is None or not entry(here) or windows(here): sys.exit("The laptop doesn't say which drive it started from, so nothing was changed.")
+    if what == 'next': job = ('BootNext', [here])
+    elif what == 'windows':
+        w = next((n for n in order if windows(n) and entry(n)[0]), None)
+        if w is None: sys.exit("Windows isn't in the laptop's start-up list, so nothing was changed.")
+        job = ('BootNext', [w])
+    elif what == 'first':
+        if not order: sys.exit('The start-up list is empty, so nothing was changed.')
+        if order[0] == here: print('already first'); return
+        os.makedirs(os.path.dirname(KEEP), exist_ok=True)
+        if not os.path.exists(KEEP): open(KEEP, 'w').write(' '.join(f'{n:04X}' for n in order))
+        job = ('BootOrder', [here] + [n for n in order if n != here])
+    elif what == 'undo':
+        try: was = [int(x, 16) for x in open(KEEP).read().split()]
+        except (OSError, ValueError): was = [n for n in order if n != here] + [here]
+        job = ('BootOrder', [n for n in was if entry(n)] + [n for n in order if n not in was])   # a line the laptop has since dropped stays dropped, a new one is kept
+    else: sys.exit('next, windows, first or undo')
+    real = DIR.startswith('/sys/')
+    if real: subprocess.run(['mount', '-o', 'remount,rw', DIR], check=True)
+    try:
+        write(*job)
+        if nums(job[0]) != job[1]: sys.exit("The laptop didn't keep the change.")
+    finally:
+        os.sync()
+        if real: subprocess.run(['mount', '-o', 'remount,ro', DIR], check=True)
+    if what == 'undo' and os.path.exists(KEEP): os.remove(KEEP)
+    print(job[0], ' '.join(f'{n:04X}' for n in job[1]))
+if __name__ == '__main__': main(sys.argv[1] if len(sys.argv) > 1 else '')

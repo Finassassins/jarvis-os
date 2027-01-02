@@ -1,0 +1,8 @@
+[Unit]
+Description=Jarvis OS: which system the laptop starts (%i)
+ConditionPathIsMountPoint=/sys/firmware/efi/efivars
+After=jarvis-guard-firmware.service
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/jarvis-os/start-up %i
+StateDirectory=jarvis-os

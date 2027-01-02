@@ -1,5 +1,6 @@
-// The person sitting at the laptop can look for an update, or say yes to one, from the home screen. Nothing else is allowed here.
+// The person sitting at the laptop can look for an update, say yes to one, or choose what the laptop starts next, from the home screen. Nothing else is allowed here.
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("verb") == "start" && subject.local && subject.active && subject.isInGroup("wheel") &&
-        (action.lookup("unit") == "jarvis-os-update@check.service" || action.lookup("unit") == "jarvis-os-update@install.service")) return polkit.Result.YES;
+        ["jarvis-os-update@check.service", "jarvis-os-update@install.service", "jarvis-os-start-up@next.service", "jarvis-os-start-up@windows.service",
+         "jarvis-os-start-up@first.service", "jarvis-os-start-up@undo.service"].indexOf(action.lookup("unit")) >= 0) return polkit.Result.YES;
 });

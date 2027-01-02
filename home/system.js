@@ -49,6 +49,10 @@ function update(file = '/run/jarvis-os/update.json') {
 }
 const updater = (what) => start('systemctl', ['start', '--no-block', '--no-ask-password', `jarvis-os-update@${what}.service`]);
 
+/** Which system the laptop starts first, read from its own start-up list: true for this drive, false for another, null if it doesn't say. */
+function first(dir = '/sys/firmware/efi/efivars') { const g = (n) => { try { const b = fs.readFileSync(path.join(dir, `${n}-8be4df61-93ca-11d2-aa0d-00e098032b8c`)); return b.length >= 6 ? b.readUInt16LE(4) : null; } catch { return null; } }, here = g('BootCurrent'), top = g('BootOrder'); return here === null || top === null ? null : here === top; }
+/** Asks the one small service that may change what starts next, and waits for its answer. */
+const startUp = async (what) => (await run('systemctl', ['start', '--no-ask-password', `jarvis-os-start-up@${what}.service`], 20000)).ok;
 const start = (cmd, args = []) => new Promise((ok) => { const p = spawn(cmd, args, { detached: true, stdio: 'ignore' }); p.on('error', () => ok(false)); p.on('spawn', () => { p.unref(); ok(true); }); });
 const reportFile = () => path.join(os.homedir(), 'Jarvis OS report.txt');
 /** The next few hours, in a few words, from the Mac's own weather page. */
@@ -64,6 +68,9 @@ const ACTIONS = {
   check: () => updater('check'), install: () => updater('install'),
   sleep: () => start('systemctl', ['suspend']),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),
+  // Straight back here, or straight into Windows: the laptop is told once, for this restart only. False means it wouldn't, and nothing has restarted.
+  again: async () => (await startUp('next')) && start('systemctl', ['reboot']), towindows: async () => (await startUp('windows')) && start('systemctl', ['reboot']),
+  first: async () => (await startUp('first')) && first() === true, undofirst: async () => (await startUp('undo')) && first() === false,
 };
 /** The router can give the Mac a new address, or start using a whole new set. If the Mac stops answering, look for it again by ourselves, at most
  *  every three minutes: always on the same set of addresses, and on a new set only on the Wi-Fi the Mac was last seen from, so nobody else's
@@ -92,7 +99,7 @@ function pad(root = '/sys/class/power_supply') { let l = []; try { l = fs.readdi
 async function saver(now = require('./game').current(), b = battery()) { return (!b || b.status === 'Discharging') && ( /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'); }
 async function status() {
   const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host).catch(() => {}); else if (mac) atHome().catch(() => {});
-  return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
+  return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, first: first(), name: firstName(), update: update() };
 }
 const TELLY = { iplayer: 'https://www.bbc.co.uk/iplayer', c4: 'https://www.channel4.com', prime: 'https://www.primevideo.com', youtube: 'https://www.youtube.com' }, watch = (id) => (Object.hasOwn(TELLY, id) ? start('firefox', ['--new-window', TELLY[id]]) : Promise.resolve(false));
-module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, moveTo, moved, atHome, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { first, start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, moveTo, moved, atHome, reach, claudePath, links, firstName, update, signedIn };
