@@ -65,13 +65,23 @@ const ACTIONS = {
   sleep: () => start('systemctl', ['suspend']),
   lock: () => start('loginctl', ['lock-session']), off: () => start('systemctl', ['poweroff']), restart: () => start('systemctl', ['reboot']),
 };
-/** The router can give the Mac a new address. If it stops answering, look again on the same home network, at most every ten minutes.
- *  Whatever answers still has to prove it's his Mac before the laptop app says a word to it. */
+/** The router can give the Mac a new address, or start using a whole new set. If the Mac stops answering, look for it again by ourselves, at most
+ *  every three minutes: always on the same set of addresses, and on a new set only on the Wi-Fi the Mac was last seen from, so nobody else's
+ *  network is ever searched. Whatever answers still has to prove it's his Mac before this laptop says a word to it. */
+const homeFile = () => path.join(os.homedir(), '.config', 'jarvis-os', 'mac-wifi.json');
+async function wifiName() { const l = (await run('nmcli', ['-t', '-f', 'TYPE,STATE,CONNECTION', 'device'])).out.split('\n').find((x) => x.startsWith('wifi:connected:')); return l ? l.slice(15) : ''; }
+let seenOn = null;
+/** The Mac answered: this Wi-Fi is home. Written only when it changes. */
+async function atHome(name) { const n = name === undefined ? await wifiName() : name; if (!n || n === seenOn) return; seenOn = n; fs.mkdirSync(path.dirname(homeFile()), { recursive: true }); fs.writeFileSync(homeFile(), JSON.stringify({ names: [n, ...homeNames().filter((x) => x !== n)].slice(0, 4) }), { mode: 0o600 }); }   // a home often has two names, one ending 5G
+const homeNames = () => { try { return JSON.parse(fs.readFileSync(homeFile(), 'utf8')).names.filter((x) => typeof x === 'string' && x); } catch { return []; } };
 let lookedAt = 0;
-async function moved(host, now = Date.now()) {
-  const same = M.mine().filter((a) => a.replace(/\d+$/, '') === host.replace(/\d+$/, '')); if (!same.length || now - lookedAt < 600000) return; lookedAt = now;
-  const [at] = await M.find({ near: same }); if (!at || at === host) return;
-  if (macAddress() === host) moveTo(at);
+async function moved(host, now = Date.now(), name) {
+  if (now - lookedAt < 180000) return false; lookedAt = now;
+  const all = M.mine(), here = name === undefined ? await wifiName() : name, home = homeNames();
+  // A laptop linked before this was kept has no home Wi-Fi written down, so the first search is allowed.
+  const near = here && (!home.length || home.includes(here)) ? all : all.filter((a) => a.replace(/\d+$/, '') === host.replace(/\d+$/, '')); if (!near.length) return false;
+  const [at] = await M.find({ near }); if (!at || at === host || macAddress() !== host) return false;
+  return moveTo(at);
 }
 /** Remember where the Mac lives now. Only the address changes, never which Mac it is, so a stranger answering there still gets nothing. */
 function moveTo(at, f = linkFile()) { const d = M.load(f); if (!d.mac) return false; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f); return true; }
@@ -80,8 +90,8 @@ function pad(root = '/sys/class/power_supply') { let l = []; try { l = fs.readdi
 /** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting. */
 async function saver(now = require('./game').current()) { return /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'; }
 async function status() {
-  const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host);
+  const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host).catch(() => {}); else if (mac) atHome().catch(() => {});
   return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
 const TELLY = { iplayer: 'https://www.bbc.co.uk/iplayer', c4: 'https://www.channel4.com', prime: 'https://www.primevideo.com', youtube: 'https://www.youtube.com' }, watch = (id) => (Object.hasOwn(TELLY, id) ? start('firefox', ['--new-window', TELLY[id]]) : Promise.resolve(false));
-module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, moveTo, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, moveTo, moved, atHome, reach, claudePath, links, firstName, update, signedIn };

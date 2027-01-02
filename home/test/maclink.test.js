@@ -9,3 +9,13 @@ test('once linked, another machine at that address is told nothing', async () =>
 test('an app that was changed, unsigned or with an odd file name is thrown away', async () => { const swap = (n, t) => (u) => ({ ...u, files: { ...u.files, [n]: Buffer.from(t).toString('base64') } });
   for (const o of [{ spoil: swap('main.js', 'bad') }, { spoil: (u) => ({ ...u, sig: 'AAAA' }) }, { app: { ...APP, '../x.js': 'bad' } }, { app: { 'main.js': '1' } }]) { const h = tmp(), r = await link(await pretendMac(o), h); A.equal(r.end[0], 'stopped'); A.ok(!fs.existsSync(places(h).app)); A.ok(!fs.existsSync(path.join(h, '.local/share/jarvis-laptop/x.js'))); } });
 test('looks only next door, on home networks', async () => { const n = (address, internal = false) => ({ family: 'IPv4', address, internal }); A.deepEqual(mine({ a: [n('127.0.0.1', true), n('8.8.8.8'), n(['10', '0', '0', '5'].join('.')), n('100.64.0.2')] }), [['10', '0', '0', '5'].join('.')]); const s = net.createServer().listen(0, '127.0.0.1'); await new Promise((r) => s.on('listening', r)); A.deepEqual(await find({ near: ['127.0.0.9'], port: s.address().port }).then((l) => l.includes('127.0.0.1')), true); s.close(); });
+test('a Mac that moves is found again by itself, but only on the home Wi-Fi', async (t) => {
+  const M = require('../maclink'), h = tmp(), was = os.homedir, find0 = M.find, mine0 = M.mine; os.homedir = () => h; t.after(() => { os.homedir = was; M.find = find0; M.mine = mine0; });
+  const S = require('../system'), f = places(h).link; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify({ mac: 'M', pub: 'P', priv: 'K', host: '192.168.0.50' }));
+  let asked = []; M.mine = () => ['192.168.11.103']; M.find = async ({ near }) => { asked.push(near); return ['192.168.11.101']; }; let now = 1e12; const go = (name) => S.moved(S.macAddress(), now += 200000, name);
+  A.equal(await go('Home'), true); A.deepEqual(load(f), { mac: 'M', pub: 'P', priv: 'K', host: '192.168.11.101' });   // a whole new set of addresses, first time
+  A.equal(await S.moved('192.168.11.101', now + 1000, 'Home'), false); A.equal(asked.length, 1);                       // not over and over
+  await S.atHome('Home'); await S.atHome('Home 5G'); S.moveTo('192.168.0.50'); asked = [];
+  A.equal(await go('Cafe'), false); A.equal(asked.length, 0); A.equal(S.macAddress(), '192.168.0.50');                 // somebody else's Wi-Fi is never searched
+  A.equal(await go(''), false); A.equal(asked.length, 0); A.equal(await go('Home 5G'), true); S.moveTo('192.168.0.50'); A.equal(await go('Home'), true);
+});
