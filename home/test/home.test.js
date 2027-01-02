@@ -22,3 +22,11 @@ test('every app is on every home screen, once', () => {
 test('no two parts of the home screen share a style name by accident', () => {
   const seen = {}, css = fs.readFileSync(path.join(__dirname, '../home.css'), 'utf8'); for (const m of css.matchAll(/(?:^|\})\.([a-z][\w-]*)\{/gm)) { A.ok(!seen[m[1]], `.${m[1]} is set up twice`); seen[m[1]] = 1; }
 });
+test('games: Steam is found wherever it keeps its things, even only from the program that is open', () => {
+  const { Games, running } = require('../games'), t = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-')), put = (d, id = '10', name = 'Timber') => { fs.mkdirSync(path.join(t, d), { recursive: true }); fs.writeFileSync(path.join(t, d, `appmanifest_${id}.acf`), `"AppState" { "appid" "${id}" "name" "${name}" "StateFlags" "4" }`); }, names = (g) => g.list().games.map((x) => x.name);
+  const none = () => ''; A.deepEqual(new Games({ home: t, live: none }).list(), { steam: false, games: [] });
+  put('odd/place/steamapps'); fs.mkdirSync(path.join(t, 'proc/77'), { recursive: true }); fs.writeFileSync(path.join(t, 'proc/77/cmdline'), `${t}/odd/place/ubuntu12_32/steam\0-srt-logger-opened\0`); A.equal(running(path.join(t, 'proc')), `${t}/odd/place`);
+  A.deepEqual(names(new Games({ home: t, live: () => running(path.join(t, 'proc')) })), ['Timber']);
+  fs.mkdirSync(path.join(t, '.local/share/Steam/steamapps'), { recursive: true }); put('.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps', '11', 'Stone'); A.deepEqual(names(new Games({ home: t, live: none })), ['Stone']);   // an empty one in the usual place doesn't hide the real one
+  put('disk/SteamApps', '12', 'Third'); fs.mkdirSync(path.join(t, '.local/share/Steam/config'), { recursive: true }); fs.writeFileSync(path.join(t, '.local/share/Steam/config/libraryfolders.vdf'), `"libraryfolders" { "1" { "path" "${t}/disk" } }`); A.deepEqual(names(new Games({ home: t, live: none })), ['Third']);
+});
