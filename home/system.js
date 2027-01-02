@@ -71,8 +71,10 @@ let lookedAt = 0;
 async function moved(host, now = Date.now()) {
   const same = M.mine().filter((a) => a.replace(/\d+$/, '') === host.replace(/\d+$/, '')); if (!same.length || now - lookedAt < 600000) return; lookedAt = now;
   const [at] = await M.find({ near: same }); if (!at || at === host) return;
-  const f = linkFile(), d = M.load(f); if (d.host !== host) return; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f);
+  if (macAddress() === host) moveTo(at);
 }
+/** Remember where the Mac lives now. Only the address changes, never which Mac it is, so a stranger answering there still gets nothing. */
+function moveTo(at, f = linkFile()) { const d = M.load(f); if (!d.mac) return false; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f); return true; }
 /** A PlayStation controller's own battery, plugged in or over Bluetooth. */
 function pad(root = '/sys/class/power_supply') { let l = []; try { l = fs.readdirSync(root).filter((n) => /^ps-controller-battery-/.test(n)); } catch {} for (const n of l) { const p = Number(read(path.join(root, n, 'capacity')).trim()), s = read(path.join(root, n, 'status')).trim(); if (Number.isFinite(p) && p >= 0 && p <= 100 && s) return { percent: p, charging: s === 'Charging' || s === 'Full' }; } return null; }
 /** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting. */
@@ -82,4 +84,4 @@ async function status() {
   return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
 }
 const TELLY = { iplayer: 'https://www.bbc.co.uk/iplayer', c4: 'https://www.channel4.com', prime: 'https://www.primevideo.com', youtube: 'https://www.youtube.com' }, watch = (id) => (Object.hasOwn(TELLY, id) ? start('firefox', ['--new-window', TELLY[id]]) : Promise.resolve(false));
-module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, reach, claudePath, links, firstName, update, signedIn };
+module.exports = { start, watch, pad, saver, reportFile, outside, status, ACTIONS, battery, keyboard, macAddress, moveTo, reach, claudePath, links, firstName, update, signedIn };
