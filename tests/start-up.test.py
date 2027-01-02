@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The start-up chooser, on a made-up start-up list. It must only ever write BootNext and BootOrder, and never drop or add a line."""
-import importlib.machinery, importlib.util, os, pathlib, struct, tempfile
+import importlib.machinery, importlib.util, os, pathlib, struct, sys, tempfile
+sys.dont_write_bytecode = True   # nothing left behind in the folder that goes into the system
 here = pathlib.Path(__file__).parent; G = '-8be4df61-93ca-11d2-aa0d-00e098032b8c'
 def load(d):
     os.environ.update(JARVIS_EFIVARS=str(d), JARVIS_START_KEEP=str(d / 'keep/order')); l = importlib.machinery.SourceFileLoader('s', str(here.parent / 'files/usr/libexec/jarvis-os/start-up')); m = importlib.util.module_from_spec(importlib.util.spec_from_loader('s', l)); l.exec_module(m); return m

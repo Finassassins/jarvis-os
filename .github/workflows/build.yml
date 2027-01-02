@@ -20,7 +20,7 @@ jobs:
       - name: The installer's questions, asked through a realistic Terminal
         run: python3 tests/ask.test.py && python3 tests/start-up.test.py
       - name: Script check
-        run: shellcheck -S warning scripts/*.sh tests/*.sh build/build.sh files/usr/libexec/jarvis-os/*
+        run: shellcheck -S warning scripts/*.sh tests/*.sh build/build.sh $(grep -LE '^#!.*python' $(find files/usr/libexec/jarvis-os -maxdepth 1 -type f))
       - name: Make room
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
       - name: Build
