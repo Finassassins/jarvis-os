@@ -30,3 +30,11 @@ test('games: Steam is found wherever it keeps its things, even only from the pro
   fs.mkdirSync(path.join(t, '.local/share/Steam/steamapps'), { recursive: true }); put('.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps', '11', 'Stone'); A.deepEqual(names(new Games({ home: t, live: none })), ['Stone']);   // an empty one in the usual place doesn't hide the real one
   put('disk/SteamApps', '12', 'Third'); fs.mkdirSync(path.join(t, '.local/share/Steam/config'), { recursive: true }); fs.writeFileSync(path.join(t, '.local/share/Steam/config/libraryfolders.vdf'), `"libraryfolders" { "1" { "path" "${t}/disk" } }`); A.deepEqual(names(new Games({ home: t, live: none })), ['Third']);
 });
+test('fans: quiet is normal, a game gets more power while it is open, and his own choice is left alone', async () => {
+  const { Fans, playing } = require('../game'), t = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-')); fs.mkdirSync(path.join(t, '5')); fs.writeFileSync(path.join(t, '5/cmdline'), '/x/steam\0-silent\0'); A.equal(playing(t), false); fs.mkdirSync(path.join(t, '6')); fs.writeFileSync(path.join(t, '6/cmdline'), '/x/reaper\0SteamLaunch\0AppId=408990\0--\0game\0'); A.equal(playing(t), true);
+  let at = 'balanced', on = false; const game = { on: false }, f = new Fans({ game, now: () => at, busy: () => on, power: async (w) => { at = w; return true; } });
+  await f.begin(); f.end(); A.equal(at, 'quiet'); await f.look(); A.equal(at, 'quiet'); on = true; await f.look(); A.equal(at, 'balanced'); on = false; await f.look(); A.equal(at, 'quiet');
+  on = true; await f.look(); at = 'performance'; on = false; await f.look(); A.equal(at, 'performance');   // he turned it up himself
+  at = 'quiet'; game.on = true; on = true; await f.look(); A.equal(at, 'quiet');                            // Game mode looks after itself
+});
+test('battery saver: quiet fans with the charger in do not stop the pictures moving', async () => { const { saver } = require('../system'); A.equal(await saver('quiet', { status: 'Not charging' }), false); A.equal(await saver('quiet', { status: 'Discharging' }), true); });

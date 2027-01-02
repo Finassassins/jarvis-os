@@ -50,7 +50,7 @@ header{z-index:2;position:absolute;left:48px;right:48px;top:26px;height:44px;dis
 .rsay{position:sticky;bottom:-22px;margin:0 -22px -22px;padding:14px 22px;display:flex;gap:10px;background:var(--card);border-top:1px solid var(--edge)}.rsay input{flex:1;min-width:0;height:46px;border-radius:12px;border:1px solid #3A5870;background:#07131E;color:#EDF5F8;font:15px Inter;padding:0 16px}
 
 /* ---- The other home screens (homes.js lays them out, scenes.js draws the places) */
-#scene-still,#scene-live{position:absolute;inset:0;width:100%;height:100%}#mini{display:none}
+#scene-still,#scene-gl,#scene-live{position:absolute;inset:0;width:100%;height:100%}#mini{display:none}
 body[data-home=aurora]{--ground:#071A2A;--card:#0A1D2E;--raise:#122C40;--edge:#23455B;--line:#3B6078;--deep:#04101C;--soft:#B4CAD7}
 body[data-home=fireside]{--ground:#1D1210;--card:#231714;--raise:#33221C;--edge:#523729;--line:#77523C;--deep:#140C0A;--text:#FAF0E6;--soft:#D3BBA8}
 body[data-home=orwell]{--ground:#141837;--card:#171B3B;--raise:#262A52;--edge:#3B3F6E;--line:#5D6093;--deep:#0B0E24;--text:#F4F1FA;--soft:#C3C1DC}
@@ -64,7 +64,7 @@ body:not([data-home=rooftops]) #now{position:absolute;right:0;bottom:74px;width:
 body:not([data-home=rooftops]) #mini{position:absolute;left:48px;bottom:26px;height:58px;z-index:2;display:flex;align-items:center;gap:13px}#mini i{width:46px;height:46px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 18%,transparent);transition:transform .08s linear}#mini.live i{transform:scale(var(--loud,1))}#mini.busy i{opacity:.6}#mini b{display:block;font:600 18px "Space Grotesk"}#mini span{display:block;font-size:12.500px;color:var(--soft);max-width:98px;line-height:1.25}
 body:not([data-home=rooftops]) :is(#chat,#panel){bottom:98px}body:not([data-home=rooftops]) #checkup{bottom:104px}
 #stage h2{margin:0;font:600 62px/1.05 "Space Grotesk";letter-spacing:-1.500px}#stage .hero p{margin:12px 0 0;font-size:19px;line-height:1.45;color:var(--text);opacity:.88;max-width:26em}.wants{display:inline-block;font-size:14px;font-weight:500;padding:6px 12px;border-radius:9px;background:rgba(0,0,0,.42);color:var(--soft)}
-@keyframes come{from{opacity:0;transform:translateY(12px)}}.swap #stage,.swap #scene,.swap #scene-still,.swap #scene-live{animation:fadein .45s both}@keyframes fadein{from{opacity:0}}
+@keyframes come{from{opacity:0;transform:translateY(12px)}}.swap #stage,.swap #scene,.swap #scene-still,.swap #scene-gl,.swap #scene-live{animation:fadein .45s both}@keyframes fadein{from{opacity:0}}
 /* Aurora */
 [data-home=aurora] .strip{position:absolute;left:48px;right:48px;top:104px;display:flex;justify-content:space-between;align-items:flex-start}.acard{position:relative;width:64px;height:64px;padding:0;border:1px solid hsl(var(--hue) 45% 62%/.28);border-radius:16px;background:hsl(var(--hue) 45% 17%/.82);color:hsl(var(--hue) 85% 78%);transition:transform .18s,background .18s;display:grid;place-items:center}.acard svg{width:32px;height:32px}.acard .nm{position:absolute;top:76px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;font-weight:600;color:var(--text);opacity:0;transition:opacity .15s}
 #stage .acard.on{transform:scale(1.18);background:hsl(var(--hue) 78% 68%);color:#04101C;border-color:#fff}#stage .acard.on .nm{opacity:1;font-size:12px}.acard.away{opacity:.6}.acard:last-child .nm{left:auto;right:0;transform:none}.acard:first-child .nm{left:0;transform:none}

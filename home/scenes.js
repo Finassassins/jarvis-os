@@ -1,5 +1,5 @@
 // The three drawn places behind the other home screens. Everything is painted here by hand, so there are no picture files.
-// Each has a still picture, painted once, and a few small things that move about 15 times a second. Nothing moves in Game mode,
+// Each has a still picture, painted once, and a few small things that move about 15 times a second. The northern lights move 30 times a second, on the graphics chip (aurora-gl.js). Nothing moves in Game mode,
 // on battery saver, when he's asked for less motion, or when the home screen can't be seen.
 window.jarvisScenes = (() => {
   const still = document.getElementById('scene-still'), live = document.getElementById('scene-live'), calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -23,6 +23,7 @@ window.jarvisScenes = (() => {
   };
 
   // ---- Aurora: the northern lights over the docks across the river, and all of it again in the water.
+  const lamp = document.getElementById('scene-gl'); let gl = null;
   const AU = { w: 200, h: 96, c: null, hue: 158, want: 158 };
   const aurora = {
     still(c, w, h) {
@@ -39,14 +40,20 @@ window.jarvisScenes = (() => {
       for (let i = 0; i < 90; i++) { const x = w * 0.4 + r() * w * 0.6, y = sea - 6 - r() * 8; box(c, r() > 0.2 ? `rgba(255,${200 + r() * 40 | 0},130,.9)` : 'rgba(180,226,255,.9)', x, y, 1.8, 1.8); c.fillStyle = grad(c, 0, sea + 2, 0, sea + 60 + r() * 50, [0, 'rgba(255,205,130,.22)'], [1, 'rgba(255,205,130,0)']); c.fillRect(x - 1, sea + 2, 3, 110); }
       this.sea = sea; this.moon = null;
     },
-    move(c, w, h, t) {
-      const a = AU, sea = this.sea; if (!a.c) { a.c = Object.assign(document.createElement('canvas'), { width: a.w, height: a.h }); } const g = a.c.getContext('2d'); let d = ((a.want - a.hue + 540) % 360) - 180; a.hue += d * 0.12; g.clearRect(0, 0, a.w, a.h); g.globalCompositeOperation = 'lighter';
+    move(c, w, h, t, big) {
+      const a = AU, sea = this.sea, turn = () => { const d = ((a.want - a.hue + 540) % 360) - 180; a.hue += d * (big ? 0.05 : 0.12); };
+      if (big && gl && !gl.off) { turn(); if (gl(w, h, sea, t, a.hue)) { this.lights(c, t, true); return; } gl.off = true; lamp.hidden = true; }
+      if (!a.c) { a.c = Object.assign(document.createElement('canvas'), { width: a.w, height: a.h }); } const g = a.c.getContext('2d'); turn(); g.clearRect(0, 0, a.w, a.h); g.globalCompositeOperation = 'lighter';
       for (let k = 0; k < 3; k++) for (let x = 0; x < a.w; x++) {
         const u = x / a.w, base = 60 - k * 13 + 13 * Math.sin(u * 5.2 + t * 0.11 + k * 2.1) + 6 * Math.sin(u * 13 - t * 0.17 + k), ray = 0.55 + 0.25 * Math.sin(u * 61 + t * 0.5 + k * 4) + 0.2 * Math.sin(u * 137 - t * 0.83), tall = (30 + 22 * Math.sin(u * 3.1 - t * 0.09 + k * 1.7)) * (0.6 + 0.6 * ray), hush = 0.35 + 0.65 * Math.pow(Math.sin(u * 2.3 + t * 0.06 + k * 1.3), 2), p = 0.42 * ray * hush * (1 - k * 0.2);
         const gr = g.createLinearGradient(0, base - tall, 0, base + 5); gr.addColorStop(0, `hsla(${a.hue + 95},80%,55%,0)`); gr.addColorStop(0.45, `hsla(${a.hue + 60},75%,55%,${(p * 0.6).toFixed(3)})`); gr.addColorStop(0.88, `hsla(${a.hue},90%,60%,${p.toFixed(3)})`); gr.addColorStop(1, `hsla(${a.hue},90%,60%,0)`); g.fillStyle = gr; g.fillRect(x, base - tall, 1, tall + 5);
       }
       g.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, w, h); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.drawImage(a.c, 0, 0, w, sea - 40);
       c.save(); c.globalAlpha = 0.34; c.beginPath(); c.rect(0, sea, w, h - sea); c.clip(); c.translate(0, sea); c.scale(1, -1); for (let i = 0; i < 24; i++) { const y = i * 10; c.drawImage(a.c, 0, a.h * (1 - (i + 1) / 24), a.w, a.h / 24, Math.sin(t * 1.3 + i * 0.9) * (1.5 + i * 0.35) - 8, -y - 10, w + 16, 10.6); } c.restore();
+      this.lights(c, t);
+    },
+    /** The red lamps on the cranes, coming and going slowly. */
+    lights(c, t, wipe) { if (wipe) for (const [x, y] of this.lamps) c.clearRect(x - 14, y - 14, 28, 28);
       this.lamps.forEach(([x, y], i) => { const on = Math.pow(Math.max(0, Math.sin(t * 1.5 + i * 0.35)), 3); c.fillStyle = glow(c, x, y, 13, [0, `rgba(255,84,70,${(0.95 * on).toFixed(2)})`], [0.2, `rgba(255,84,70,${(0.5 * on).toFixed(2)})`], [1, 'rgba(255,84,70,0)']); c.fillRect(x - 13, y - 13, 26, 26); });
     },
   };
@@ -116,14 +123,14 @@ window.jarvisScenes = (() => {
     },
   };
 
-  const all = { aurora, fireside, orwell }; let now = null, clock = 0, hold = true, W = 0, H = 0;
-  const size = () => { const w = innerWidth, h = innerHeight; W = w; H = h; for (const c of [still, live]) { const z = c === live && now === 'aurora' ? 1 : devicePixelRatio; c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d').setTransform(z, 0, 0, z, 0, 0); } }, frame = () => all[now].move(live.getContext('2d'), W, H, performance.now() / 1000);
+  const all = { aurora, fireside, orwell }; let now = null, clock = 0, hold = true, W = 0, H = 0, T = 8, last = 0;   // T only runs while things are moving, so a scene that was held never leaps when it's next drawn
+  const size = () => { const w = innerWidth, h = innerHeight; W = w; H = h; for (const c of [still, live]) { const z = c === live && now === 'aurora' ? 1 : devicePixelRatio; c.width = Math.round(w * z); c.height = Math.round(h * z); c.getContext('2d').setTransform(z, 0, 0, z, 0, 0); } }, frame = () => { const t = performance.now(); if (clock && last) T += Math.min(0.1, (t - last) / 1000); last = clock ? t : 0; all[now].move(live.getContext('2d'), W, H, T, true); };
   // Each picture is followed by a rest at least four times as long as it took, so a scene can never keep the laptop busy.
-  const next = (ms) => { clock = setTimeout(() => { const t = performance.now(); frame(); next(Math.max(now === 'aurora' ? 90 : 60, (performance.now() - t) * 4)); }, ms); }, halt = () => { clearTimeout(clock); clock = 0; };
+  const next = (ms) => { clock = setTimeout(() => { const t = performance.now(); frame(); const took = performance.now() - t; next(now === 'aurora' && !lamp.hidden ? Math.max(8, 33 - took, took * 2) : Math.max(now === 'aurora' ? 90 : 60, took * 4)); }, ms); }, halt = () => { clearTimeout(clock); clock = 0; last = 0; };
   const go = () => { const on = !!now && !hold && !calm.matches && !document.hidden; if (on && !clock) next(60); else if (!on) halt(); };
-  const paint = () => { if (!now) return; size(); all[now].still(still.getContext('2d'), W, H); frame(); };
+  const paint = () => { if (!now) return; if (now === 'aurora' && gl === null) gl = (window.jarvisAurora && window.jarvisAurora(lamp)) || false; lamp.hidden = !(now === 'aurora' && gl && !gl.off); size(); all[now].still(still.getContext('2d'), W, H); frame(); };
   addEventListener('resize', () => { clearTimeout(paint.t); paint.t = setTimeout(paint, 120); }); document.addEventListener('visibilitychange', go); calm.addEventListener('change', go);
-  return { show(id) { now = Object.hasOwn(all, id) ? id : null; halt(); still.hidden = live.hidden = !now; if (now) paint(); go(); }, still(x) { hold = x; go(); }, hue(n) { AU.want = n; if (now === 'aurora' && !clock) { AU.hue = n; frame(); } }, get moving() { return !!clock; },
+  return { show(id) { now = Object.hasOwn(all, id) ? id : null; halt(); still.hidden = live.hidden = !now; lamp.hidden = true; if (now) paint(); go(); }, still(x) { hold = x; go(); }, hue(n) { AU.want = n; if (now === 'aurora' && !clock) { AU.hue = n; frame(); } }, get moving() { return !!clock; },
     /** A small picture of each one, for choosing between them. */
     small(id, w, h) { const c = document.createElement('canvas'), k = 900 / 810, W0 = 1440 * k, a = all[id], keep = { ...a }; c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'); if (!a) return c; const s = (h * 2) / 900; const big = document.createElement('canvas'); big.width = c.width; big.height = c.height; const b = big.getContext('2d'); for (const x of [g, b]) x.setTransform(s, 0, 0, s, 0, 0); a.still(g, W0, 900); a.move(b, W0, 900, id === 'orwell' ? 60 : 8); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(big, 0, 0); Object.assign(a, keep); return c; } };
 })();

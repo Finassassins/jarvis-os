@@ -24,4 +24,18 @@ class Game {
     const w = this.was; if (!w) return { on: false }; if (w.banners) await this.go('gsettings', ['set', ...BANNERS, 'true']); await this.power(/quiet|low|cool/.test(w.power) ? 'quiet' : 'balanced', this.go); if (w.voice) this.setVoice(true); fs.rmSync(this.file, { force: true }); return { on: false };
   }
 }
-module.exports = { Game, profile, current };
+/** Is a Steam game open? Steam starts every one through the same little helper, with its number on the end. */
+const playing = (proc = '/proc') => { try { return fs.readdirSync(proc).some((n) => { if (!/^\d+$/.test(n)) return false; try { return /(?:^|\0)SteamLaunch\0AppId=\d+/.test(fs.readFileSync(path.join(proc, n, 'cmdline'), 'utf8')); } catch { return false; } }); } catch { return false; } };
+/** Quiet is the normal setting (his wish, 2 Jan 2027). A game gets ordinary power by itself while it's open, and then it's quiet again.
+ *  Game mode goes further, and is left alone here. So is anything he picks himself in the desktop's own power menu. */
+class Fans {
+  constructor({ game, power = profile, now = current, busy = playing } = {}) { Object.assign(this, { game, power, now, busy, lifted: false, doing: false }); }
+  get quiet() { return /quiet|low-power|cool/.test(this.now()); }
+  async begin() { if (!this.game.on && !this.busy() && this.now() && !this.quiet) await this.power('quiet'); this.clock = setInterval(() => this.look().catch(() => {}), 10000); }
+  async look() {
+    if (this.doing || this.game.on) return; this.doing = true;
+    try { const on = this.busy(); if (on && !this.lifted && this.quiet) { await this.power('balanced'); this.lifted = true; } else if (!on && this.lifted) { this.lifted = false; if (this.now() === 'balanced') await this.power('quiet'); } } finally { this.doing = false; }
+  }
+  end() { clearInterval(this.clock); }
+}
+module.exports = { Fans, playing, Game, profile, current };

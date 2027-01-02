@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, session, Notification, dialog, protocol } = require('electron');
-const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game } = require('./game'), doctor = require('./doctor'), { lights, bigDrive } = require('./lights'), { Notes } = require('./notes'), { Roof } = require('./roof'), fs = require('fs'), os = require('os');
+const path = require('path'), sys = require('./system'), { Brain } = require('./brain'), { list } = require('./assistants'), { Linker, find, load, places } = require('./maclink'), { Talk } = require('./talk'), { Vision } = require('./vision'), parts = require('./parts'), checkup = require('./checkup'), { Courier } = require('./courier'), { Backup } = require('./backup'), { Game, Fans } = require('./game'), doctor = require('./doctor'), { lights, bigDrive } = require('./lights'), { Notes } = require('./notes'), { Roof } = require('./roof'), fs = require('fs'), os = require('os');
 app.setName('jarvis-home'); const { Shelf } = require('./shelf'), { Album } = require('./album'); protocol.registerSchemesAsPrivileged([{ scheme: 'jarvis-picture', privileges: { secure: true, stream: true } }, { scheme: 'jarvis-game', privileges: { standard: true, secure: true, stream: true } }]);
 const PICTURE = process.env.JARVIS_HOME_PICTURE || '';   // used by the tests: save a picture of the screen, then close
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -83,7 +83,7 @@ app.whenReady().then(() => {
   // What's playing, from any app.
   const { Music } = require('./music'), music = new Music({ on: (v) => tell('music', v) }); ipcMain.handle('music', (e) => (mine(e) ? music.view() : null)); ipcMain.handle('music-press', (e, w) => (mine(e) ? music.press(String(w)) : false)); ipcMain.handle('music-hear', (e, t) => (mine(e) ? music.hear(t) : null)); app.on('will-quit', () => music.end());
   // Fixing a problem, and game mode.
-  const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) });
+  const game = new Game({ rest: () => vision.end(), voice: () => talk.wanted, setVoice: (on) => talk.turnOn(on) }), fans = new Fans({ game });
   ipcMain.handle('problems', (e) => (mine(e) ? doctor.TITLES : {})); ipcMain.handle('problem', (e, t) => (mine(e) ? doctor.match(String(t)) : '')); ipcMain.handle('look', (e, id) => (mine(e) ? doctor.look(String(id)) : null)); ipcMain.handle('fix', (e, id) => (mine(e) ? doctor.fix(String(id), { rest: () => vision.end() }) : null));
   ipcMain.handle('report', async (e) => { if (!mine(e)) return null; const f = sys.reportFile(); fs.writeFileSync(f, await doctor.report(), { mode: 0o600 }); try { return { sent: true, name: (await courier.send([f]))[0] }; } catch { return { sent: false }; } });
   const { Glow } = require('./glow'), glow = new Glow({ quiet: () => game.on }); ipcMain.handle('glow', (e, id) => { if (mine(e)) glow.talking(String(id)); }); app.on('will-quit', () => glow.end());
@@ -106,7 +106,7 @@ app.whenReady().then(() => {
   });
   ipcMain.on('link-same', (e, same) => { if (mine(e) && linker) linker.confirm(same === true); }); ipcMain.on('link-stop', (e) => { if (mine(e)) endLink(); });
   ipcMain.on('stop', quiet); ipcMain.on('fresh', (e, id) => (id === 'vision' ? vision.fresh() : brain.fresh(String(id))));
-  app.on('will-quit', () => { reminders.end(); shelf.end(); vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { reminders.begin(); music.begin(); talk.watchLock(); talk.begin(); courier.start(); game.tidy(); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
+  app.on('will-quit', () => { reminders.end(); shelf.end(); vision.end(); talk.end(); courier.end(); }); win.webContents.once('did-finish-load', () => { if (!PICTURE) { reminders.begin(); music.begin(); talk.watchLock(); talk.begin(); courier.start(); game.tidy().catch(() => {}).then(() => fans.begin()).catch(() => {}); tryWeb(); setInterval(tryWeb, 60000); setInterval(askDrives, 10 * 60000); setInterval(askWeather, 3600000); setInterval(() => { if (courier.up) notes.sync(); }, 5 * 60000); setInterval(() => backup.maybe(), 1800000); } });
   // Look for an update shortly after log-in, then a few times a day. Looking never installs anything.
   if (!PICTURE) { setTimeout(sys.ACTIONS.check, 60000); setInterval(sys.ACTIONS.check, 6 * 3600000); }
   win.loadFile('index.html');

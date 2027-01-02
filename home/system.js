@@ -87,8 +87,9 @@ async function moved(host, now = Date.now(), name) {
 function moveTo(at, f = linkFile()) { const d = M.load(f); if (!d.mac) return false; d.host = at; fs.writeFileSync(f + '.new', JSON.stringify(d), { mode: 0o600 }); fs.renameSync(f + '.new', f); return true; }
 /** A PlayStation controller's own battery, plugged in or over Bluetooth. */
 function pad(root = '/sys/class/power_supply') { let l = []; try { l = fs.readdirSync(root).filter((n) => /^ps-controller-battery-/.test(n)); } catch {} for (const n of l) { const p = Number(read(path.join(root, n, 'capacity')).trim()), s = read(path.join(root, n, 'status')).trim(); if (Number.isFinite(p) && p >= 0 && p <= 100 && s) return { percent: p, charging: s === 'Charging' || s === 'Full' }; } return null; }
-/** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting. */
-async function saver(now = require('./game').current()) { return /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'; }
+/** Is battery saver on? Either the desktop's own switch or the laptop's quiet setting, but only when it's really running on the battery:
+ *  quiet fans with the charger in is just him wanting quiet fans, and nothing needs to stop moving for that. */
+async function saver(now = require('./game').current(), b = battery()) { return (!b || b.status === 'Discharging') && ( /quiet|low-power|cool/.test(now) || (await run('powerprofilesctl', ['get'])).out === 'power-saver'); }
 async function status() {
   const host = macAddress(), [net, mac, inn, save] = await Promise.all([wifi(), reach(host), signedIn(), saver()]); if (host && !mac) moved(host).catch(() => {}); else if (mac) atHome().catch(() => {});
   return { pad: pad(), battery: battery(), saver: save, net, keyboard: keyboard(), mac, macLinked: !!host, hasLink: !!linkApp(), hasClaude: inn, hasSweep: !!links().sweep, name: firstName(), update: update() };
